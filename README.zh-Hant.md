@@ -1,64 +1,133 @@
+<div align="center">
+
+<!-- 圖示：放一張 FacePass 圖示，例如 docs/icon.png -->
+
 # FacePass
 
-[English](README.md) | **繁體中文**
+### 將 ColorOS 人臉解鎖用於 App 身份驗證
 
-讓 ColorOS 的人臉辨識可以用在你指定的應用的系統驗證框（BiometricPrompt）。
+[English](README.md) | [简体中文](README.zh-Hans.md) | **繁體中文**
 
-ColorOS 的人臉感應器上報的強度是 `4095`，不屬於 Android 的任何一個等級，系統因此不讓任何第三方應用使用人臉。FacePass 只在你勾選的應用、而且這次驗證適合用人臉時，讓人臉通過資格檢查；其餘一切維持原生。
+[![Release](https://img.shields.io/github/v/release/axiom-fn/FacePass?label=Release)](https://github.com/axiom-fn/FacePass/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/axiom-fn/FacePass/total?label=Downloads)](https://github.com/axiom-fn/FacePass/releases)
+![ColorOS](https://img.shields.io/badge/ColorOS-17-1f6feb)
+![LSPosed](https://img.shields.io/badge/LSPosed-API%20102-8957e5)
+
+</div>
+
+FacePass 是一個 LSPosed 模組，讓 ColorOS 的人臉解鎖可以用於 App 的身份驗證。
+
+ColorOS 的人臉預設只用於解鎖螢幕，App 的身份驗證只提供指紋。啟用 FacePass 後，勾選的 App 也可以使用人臉。
+
+<!-- 截圖：流體雲開鎖的 GIF、驗證畫面、設定頁，三張並排 -->
 
 ## 功能
 
-- **白名單**：只有勾選的應用會出現人臉，其他應用保持原生的指紋。
-- **逐次判斷**：
-  - 綁定 Keystore 密鑰的驗證（帶 `CryptoObject`）只用指紋。人臉在系統裡仍是弱認證，解不開這類密鑰。
-  - 人臉通過後幾秒內同一應用又要求驗證（常見於限時密鑰），那一次只用指紋。關閉螢幕會清除這個紀錄。
-- **舊式呼叫**：仍透過舊版指紋介面驗證的應用，會被帶進同一個系統驗證框，因而在不動那個應用的前提下同時獲得人臉與指紋；人臉沒認出時，指紋依然可用。分身應用會借用前台空間的人臉。
-- **驗證框**：使用 ColorOS 自帶的中尺寸面板（與指紋驗證相同），人臉與指紋同時啟動，人臉通過後自動繼續。
-- **人臉過早通過**：臉已在鏡頭前時，結果會等驗證框顯示完成才交出，不會被系統當成「取消」。
-- **流體雲提示**：人臉辨識期間在流體雲顯示「正在尋找你的臉孔」。
-- **鎖屏時可用**：鎖屏的人臉解鎖佔用鏡頭時，白名單應用的驗證仍可使用人臉。
+### 刷臉驗證
 
-## 運作方式
+App 叫出系統的驗證畫面時，人臉和指紋同時啟用，先通過的一方完成驗證。
 
-FacePass 不注入任何應用，作用域固定為「系統框架」與「系統介面」。
+- 只對勾選的 App 生效，其他 App 維持原樣。
+- 人臉未通過時，可直接改用指紋。
+- 人臉無法完成的驗證，會改由指紋處理。
+- 支援使用舊版指紋介面的 App 與分身 App。
+- 從鎖屏開啟的 App 同樣適用。
 
-| 位置 | 做什麼 |
-|---|---|
-| system_server | 為每個驗證請求作出裁決（人臉／只用指紋／原生），只對裁決為人臉的請求放行人臉的強度檢查；將舊式指紋請求帶進驗證框；處理鏡頭被鎖屏佔用、人臉過早通過，並發出流體雲提示 |
-| SystemUI | 讓白名單應用的驗證框使用中尺寸面板、免去多餘的確認、讓指紋與人臉同時啟動 |
+### 受密鑰保護的 App
 
-人臉的影像與比對都在硬體與安全環境（TEE）中完成，FacePass 只看得到「成功／失敗」。
+部分 App 以密鑰保護登入資料，預設只接受指紋。開啟實驗性的「Keystore 密鑰解鎖」後，這類 App 也可以使用人臉。設定方法見[下方](#受密鑰保護的-app-1)。
 
-## 安全說明
+### 流體雲
 
-- 人臉在系統中仍是弱認證：它不會解開任何需要強認證的密鑰。
-- 對只檢查「驗證成功」、不使用密鑰的應用，人臉能否被照片或影片騙過，取決於 ColorOS 人臉本身，風險與鎖屏的人臉解鎖相同。銀行與支付類應用如非必要，建議不要勾選。
+人臉辨識期間，流體雲會顯示一把鎖，表示目前的狀態：
 
-## 需求
+- 辨識中：鎖為關閉狀態。
+- 未通過：鎖左右搖動。
+- 通過：鎖打開。
 
-- 僅支援 ColorOS 17
+長度可在 FacePass 中調整，拖動時即時預覽。不會展開成大卡片，點擊也沒有作用。
+
+### 驗證畫面
+
+- 每個 App 可分別設定：人臉通過後直接繼續，或須點選「繼續」。
+- 背景僅輕微變暗，狀態欄保持透明。
+- 指紋圖示只在錯誤時顯示紅色，不與螢幕下的指紋標記重疊。
+
+### 設定頁
+
+採用 Miuix 風格，支援簡體中文、繁體中文與英文，或跟隨系統語言。可搜尋 App，並可顯示系統 App。
+
+## 需要什麼
+
+- ColorOS 17
 - 支援 libxposed API 102 的 LSPosed
+
+不支援 ColorOS 16 及更早版本。
 
 ## 安裝
 
-1. 安裝 APK，在 LSPosed 中啟用 FacePass，確認作用域包含「系統框架」與「系統介面」。
-2. 重新啟動。
-3. 開啟 FacePass，勾選要使用人臉的應用；第一次使用流體雲提示時允許通知權限。
+1. 安裝 FacePass，在 LSPosed 中啟用，並勾選「系統框架」與「系統介面」。
+2. 重新開機。
+3. 開啟 FacePass，勾選要使用人臉的 App。
 
-疑難排解：LSPosed 日誌中標籤為 `FacePass` 的紀錄會列出每次請求的裁決，以及人臉被系統拒絕時的原因代碼。
+下載：[Releases](https://github.com/axiom-fn/FacePass/releases/latest)
 
-## 建置
+## 受密鑰保護的 App
 
-```bash
-./gradlew :app:assembleRelease
-```
+部分 App 以密鑰保護登入資料，預設只接受指紋。如需使用人臉：
 
-正式簽名請在專案根目錄放置 `signing.properties`（`storeFile`、`storePassword`、`keyAlias`、`keyPassword`）；沒有時以 debug 金鑰簽名。
+1. 在 FacePass 開啟「Keystore 密鑰解鎖」。
+2. 在該 App 的設定中，關閉指紋登入後再重新開啟。
 
-## 授權
+此為實驗性功能，會改變系統對這類驗證的既有判定。是否用於涉及帳戶、付款或其他敏感資料的 App，請自行評估。
 
-版權所有 © 2026 axiom-fn，保留所有權利。未經作者書面許可，不得使用、複製、修改或散布本專案的任何部分。見 [LICENSE](LICENSE)。
+## 運作方式
 
-## 作者
+- FacePass 只作用在「系統框架」和「系統介面」，不會注入任何 App。
+- ColorOS 的人臉在 Android 中不屬於任何安全等級，因此系統不開放給 App 使用。FacePass 只在勾選的 App、且該次驗證適合使用人臉時放行；涉及密鑰的驗證，預設交由指紋處理。
+- 使用舊版指紋 API 的 App，其驗證請求會轉入系統的驗證畫面，因此不需改動 App 本身。
+- 開啟「Keystore 密鑰解鎖」後，App 建立新密鑰時會同時納入人臉；人臉通過後，驗證結果仍交由系統的 Keystore 與安全晶片依其原有機制檢查，FacePass 不介入該判定。既有密鑰不受影響，因此需要在 App 中重新開啟指紋登入。
+- 臉部影像與比對由系統與硬體處理，FacePass 不經手臉部資料，僅能得知該次驗證是否通過。
 
-axiom-fn
+## 常見問題
+
+### 人臉通過後，App 仍要求指紋
+
+該 App 以密鑰保護登入。請依「受密鑰保護的 App」的步驟設定。
+
+### 開啟 Keystore 密鑰解鎖後，App 要求先輸入密碼
+
+部分 App 在重新開啟生物辨識後，會要求先輸入一次密碼，之後即可使用人臉。
+
+### App 說「生物辨識已變更」
+
+開關 Keystore 密鑰解鎖或重新錄入人臉後，部分 App 會出現此提示。在 App 中重新開啟指紋登入即可。
+
+### 已勾選 App，但沒有出現人臉
+
+請確認 LSPosed 中已勾選「系統框架」與「系統介面」，並已重新開機。若仍無法使用，請至 Issues 回報。
+
+## 回報問題
+
+回報前請先搜尋 [Issues](https://github.com/axiom-fn/FacePass/issues) 是否已有相同問題。回報時請附上 App 名稱，以及 LSPosed 日誌中標記為 `FacePass` 的紀錄。
+
+## 免責聲明
+
+- FacePass 以學習與研究為目的提供，不含任何明示或默示的擔保。是否安裝與使用，由使用者自行決定並承擔相關風險。
+- FacePass 透過 LSPosed 變更系統行為，這類操作本身具有風險，亦可能不符合裝置或相關服務的使用條款。使用前請自行評估。
+- 作者不對因使用 FacePass 而可能發生的資料遺失、裝置異常、帳戶或財產損失承擔責任。
+- FacePass 由第三方獨立開發，與 OPPO、ColorOS 及文中提及的其他產品、服務或品牌均無關聯，亦未獲其認可或授權。
+
+## 致謝
+
+- [LSPosed](https://github.com/LSPosed/LSPosed)
+- [libxposed](https://github.com/libxposed/api)
+- [Miuix](https://github.com/compose-miuix-ui/miuix)
+
+## 版權
+
+版權所有 © 2026 axiom-fn。未經作者書面同意，不得修改、轉載或散布 FacePass，亦不得將程式碼用於其他專案。完整條款見 [LICENSE](LICENSE)。
+
+## Star History
+
+[![Star History Chart](https://api.star-history.com/svg?repos=axiom-fn/FacePass&type=Date)](https://star-history.com/#axiom-fn/FacePass&Date)
