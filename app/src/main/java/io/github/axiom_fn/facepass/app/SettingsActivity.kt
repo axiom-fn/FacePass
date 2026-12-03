@@ -1,147 +1,502 @@
 package io.github.axiom_fn.facepass.app
 
 import android.Manifest
-import android.app.Activity
-import android.app.Notification
-import android.app.NotificationManager
+import android.content.Intent
 import android.content.SharedPreferences
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.graphics.drawable.Drawable
+import android.net.Uri
 import android.os.Bundle
-import android.os.Handler
-import android.os.Looper
-import android.view.View
-import android.view.ViewGroup
-import android.widget.BaseAdapter
-import android.widget.Button
-import android.widget.CheckBox
-import android.widget.ImageView
-import android.widget.ListView
-import android.widget.SearchView
-import android.widget.Switch
-import android.widget.TextView
+import android.util.LruCache
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.core.graphics.drawable.toBitmap
 import io.github.axiom_fn.facepass.R
-import io.github.axiom_fn.facepass.intervention.act.FaceHint
+import io.github.axiom_fn.facepass.judgment.Assent
+import io.github.axiom_fn.facepass.judgment.FluidSpan
+import io.github.axiom_fn.facepass.judgment.KeyTrial
 import io.github.axiom_fn.facepass.judgment.Whitelist
 import io.github.libxposed.service.XposedService
 import java.util.concurrent.Executors
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import top.yukonga.miuix.kmp.basic.BasicComponent
+import top.yukonga.miuix.kmp.basic.Card
+import top.yukonga.miuix.kmp.basic.CardDefaults
+import top.yukonga.miuix.kmp.basic.Checkbox
+import top.yukonga.miuix.kmp.basic.DropdownImpl
+import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.IconButton
+import top.yukonga.miuix.kmp.basic.InputField
+import top.yukonga.miuix.kmp.basic.ListPopupColumn
+import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
+import top.yukonga.miuix.kmp.basic.PopupPositionProvider
+import top.yukonga.miuix.kmp.basic.Scaffold
+import top.yukonga.miuix.kmp.basic.Slider
+import top.yukonga.miuix.kmp.basic.SmallTitle
+import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.basic.TextButton
+import top.yukonga.miuix.kmp.basic.TopAppBar
+import top.yukonga.miuix.kmp.extra.SuperArrow
+import top.yukonga.miuix.kmp.extra.SuperBottomSheet
+import top.yukonga.miuix.kmp.extra.SuperListPopup
+import top.yukonga.miuix.kmp.extra.SuperSwitch
+import top.yukonga.miuix.kmp.theme.ColorSchemeMode
+import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.theme.ThemeController
+import top.yukonga.miuix.kmp.theme.miuixUnevenShape
+import top.yukonga.miuix.kmp.utils.overScrollVertical
 
-/** The settings screen: where the whitelist is kept. */
-class SettingsActivity : Activity() {
+/**
+ * The settings screen, drawn in Miuix: the module's state; the Fluid Cloud length (FluidSpan), previewed
+ * while it is dragged, and the key trial (KeyTrial); the chosen apps, each with whether face continues by
+ * itself; and every other app, to be chosen. What FacePass is, and who made it, is behind the mark at the top;
+ * beside it, the language the screen speaks, kept as the app's own language by the system.
+ */
+class SettingsActivity : ComponentActivity() {
 
-    private data class AppEntry(
+    private class AppEntry(
         val packageName: String,
         val label: String,
         val isSystem: Boolean,
-        val info: ApplicationInfo
+        val info: ApplicationInfo,
     )
 
     private val worker = Executors.newSingleThreadExecutor()
-    private val iconCache = HashMap<String, Drawable>()
+    private val icons = LruCache<String, ImageBitmap>(ICON_CACHE)
 
-    private lateinit var statusView: TextView
-    private lateinit var listView: ListView
-    private lateinit var emptyView: TextView
+    private val preview = FluidPreview(this) {
+        requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
+        notice = getString(R.string.fluid_need_permission)
+    }
 
-    private var prefs: SharedPreferences? = null
-    private var allApps: List<AppEntry> = emptyList()
-    private var shownApps: List<AppEntry> = emptyList()
-    private val selected = HashSet<String>()
-    private var query = ""
-    private var showSystem = false
+    private var prefs by mutableStateOf<SharedPreferences?>(null)
 
-    private val serviceListener: (XposedService?) -> Unit = { onServiceChanged(it) }
+    /** Installed apps, sorted by name; null while they are read. */
+    private var apps by mutableStateOf<List<AppEntry>?>(null)
+    private var selected by mutableStateOf<Set<String>>(emptySet())
+
+    /** Chosen apps that keep the Continue step (Assent); every other chosen app continues by itself. */
+    private var awaiting by mutableStateOf<Set<String>>(emptySet())
+    private var span by mutableIntStateOf(0)
+    private var keyTrial by mutableStateOf(false)
+
+    /** A word in place of the state's detail, until the whitelist next changes. */
+    private var notice by mutableStateOf<String?>(null)
+
+    private val serviceListener: (XposedService?) -> Unit = { runOnUiThread { onServiceChanged(it) } }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        enableEdgeToEdge()
         super.onCreate(savedInstanceState)
-        setContentView(R.layout.activity_main)
-
-        statusView = findViewById(R.id.status)
-        listView = findViewById(R.id.app_list)
-        emptyView = findViewById(R.id.empty)
-        listView.emptyView = emptyView
-        listView.adapter = adapter
-        listView.setOnItemClickListener { _, _, position, _ -> toggle(shownApps[position]) }
-
-        findViewById<SearchView>(R.id.search).setOnQueryTextListener(
-            object : SearchView.OnQueryTextListener {
-                override fun onQueryTextSubmit(text: String?) = true
-                override fun onQueryTextChange(text: String?): Boolean {
-                    query = text.orEmpty().trim()
-                    refreshList()
-                    return true
-                }
-            }
-        )
-        findViewById<Switch>(R.id.show_system).setOnCheckedChangeListener { _, checked ->
-            showSystem = checked
-            refreshList()
+        setContent {
+            val controller = remember { ThemeController(ColorSchemeMode.System) }
+            MiuixTheme(controller = controller) { Screen() }
         }
-
-        findViewById<Button>(R.id.test_fluid_cloud).setOnClickListener { testFluidCloud() }
-
         FacePassApp.addServiceListener(serviceListener)
         onServiceChanged(FacePassApp.service)
         loadApps()
     }
 
     override fun onDestroy() {
+        preview.close()
         FacePassApp.removeServiceListener(serviceListener)
         worker.shutdownNow()
         super.onDestroy()
     }
 
-    /** Posts a Live Update for eight seconds, as the face hint does, and shows how the system took it. */
-    private fun testFluidCloud() {
-        if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
-            statusView.setText(R.string.fluid_need_permission)
-            return
-        }
-        val nm = getSystemService(NotificationManager::class.java)
-        // Same silent channel as the face hint, created when the app starts.
-        val notification = Notification.Builder(this, FLUID_CHANNEL)
-            .setSmallIcon(R.drawable.ic_stat_face)
-            .setContentTitle(getString(R.string.fluid_title))
-            .setContentText(getString(R.string.fluid_text))
-            .setShortCriticalText(getString(R.string.fluid_chip))
-            .setOngoing(true)
-            .setRequestPromotedOngoing(true)
-            .build()
-        nm.notify(FLUID_NOTIFICATION_ID, notification)
+    @Composable
+    private fun Screen() {
+        val scroll = MiuixScrollBehavior()
+        var query by rememberSaveable { mutableStateOf("") }
+        var showSystem by rememberSaveable { mutableStateOf(false) }
+        var opened by remember { mutableStateOf<AppEntry?>(null) }
+        var about by remember { mutableStateOf(false) }
+        val connected = prefs != null
+        val all = apps
+        val chosen = remember(all, selected) { all.orEmpty().filter { it.packageName in selected } }
+        val others = remember(all, query, showSystem, selected) { others(all.orEmpty(), query.trim(), showSystem) }
 
-        val canPromote = runCatching { nm.canPostPromotedNotifications() }.getOrDefault(false)
-        val promotable = runCatching { notification.hasPromotableCharacteristics() }.getOrDefault(false)
-        Handler(Looper.getMainLooper()).postDelayed({
-            val posted = nm.activeNotifications.firstOrNull { it.id == FLUID_NOTIFICATION_ID }
-            val promoted = posted != null && posted.notification.flags and Notification.FLAG_PROMOTED_ONGOING != 0
-            statusView.text = getString(R.string.fluid_result, yesNo(canPromote), yesNo(promotable), yesNo(promoted))
-        }, 500)
-        Handler(Looper.getMainLooper()).postDelayed({ nm.cancel(FLUID_NOTIFICATION_ID) }, 8000)
+        Scaffold(
+            topBar = {
+                TopAppBar(
+                    title = stringResource(R.string.app_name),
+                    scrollBehavior = scroll,
+                    actions = {
+                        LanguageChoice()
+                        IconButton(onClick = { about = true }, modifier = Modifier.padding(end = 12.dp)) {
+                            Icon(
+                                imageVector = Marks.Info,
+                                contentDescription = stringResource(R.string.about),
+                                tint = MiuixTheme.colorScheme.onSurface,
+                            )
+                        }
+                    },
+                )
+            },
+        ) { padding ->
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .overScrollVertical()
+                    .nestedScroll(scroll.nestedScrollConnection),
+                contentPadding = PaddingValues(
+                    top = padding.calculateTopPadding(),
+                    bottom = padding.calculateBottomPadding() + 16.dp,
+                ),
+                overscrollEffect = null,
+            ) {
+                item(key = "state") { State(connected) }
+
+                item(key = "settings") {
+                    SmallTitle(text = stringResource(R.string.section_settings))
+                    Card(modifier = Modifier.padding(horizontal = 12.dp)) {
+                        BasicComponent(
+                            title = stringResource(R.string.fluid_span),
+                            endActions = {
+                                Text(text = "$span", color = MiuixTheme.colorScheme.onSurfaceVariantActions)
+                            },
+                            insideMargin = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 8.dp),
+                        )
+                        Slider(
+                            value = span.toFloat(),
+                            onValueChange = ::onSpanDragged,
+                            onValueChangeFinished = preview::rested,
+                            valueRange = 0f..FluidSpan.MAX.toFloat(),
+                            steps = FluidSpan.MAX - 1,
+                            enabled = connected,
+                            modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 12.dp),
+                        )
+                        SuperSwitch(
+                            title = stringResource(R.string.key_trial),
+                            summary = stringResource(R.string.key_trial_summary),
+                            checked = keyTrial,
+                            onCheckedChange = { chooseKeyTrial(it) },
+                            enabled = connected,
+                        )
+                        SuperSwitch(
+                            title = stringResource(R.string.show_system),
+                            checked = showSystem,
+                            onCheckedChange = { showSystem = it },
+                        )
+                    }
+                }
+
+                if (chosen.isNotEmpty()) {
+                    item(key = "chosen-title") {
+                        SmallTitle(text = stringResource(R.string.section_chosen, chosen.size))
+                    }
+                    group(chosen, prefix = "chosen") { app ->
+                        BasicComponent(
+                            title = app.label,
+                            summary = stringResource(
+                                if (app.packageName in awaiting) R.string.continue_awaited else R.string.continue_auto,
+                            ),
+                            startAction = { AppIcon(app) },
+                            endActions = {
+                                Checkbox(checked = true, onCheckedChange = { toggle(app) }, enabled = connected)
+                            },
+                            onClick = { opened = app },
+                            enabled = connected,
+                        )
+                    }
+                }
+
+                item(key = "search") {
+                    InputField(
+                        query = query,
+                        onQueryChange = { query = it },
+                        onSearch = { },
+                        expanded = false,
+                        onExpandedChange = { },
+                        label = stringResource(R.string.search_hint),
+                        modifier = Modifier.fillMaxWidth()
+                            .padding(horizontal = 12.dp)
+                            .padding(top = 20.dp, bottom = 4.dp),
+                    )
+                }
+
+                item(key = "others-title") { SmallTitle(text = stringResource(R.string.section_apps)) }
+                when {
+                    all == null -> item(key = "loading") { Line(stringResource(R.string.loading)) }
+                    others.isEmpty() -> item(key = "none") { Line(stringResource(R.string.no_match)) }
+                    else -> group(others, prefix = "other") { app ->
+                        BasicComponent(
+                            title = app.label,
+                            summary = app.packageName,
+                            startAction = { AppIcon(app) },
+                            endActions = {
+                                Checkbox(checked = false, onCheckedChange = { toggle(app) }, enabled = connected)
+                            },
+                            onClick = { toggle(app) },
+                            enabled = connected,
+                        )
+                    }
+                }
+            }
+
+            // Inside the Scaffold: Miuix draws sheets only where a Scaffold hosts them.
+            opened?.let { app -> Options(app, onDismiss = { opened = null }) }
+            if (about) About(onDismiss = { about = false })
+        }
     }
 
-    private fun yesNo(value: Boolean) = if (value) "✓" else "✗"
+    /** The module's state, the one coloured card. */
+    @Composable
+    private fun State(connected: Boolean) {
+        val colors = MiuixTheme.colorScheme
+        val content = if (connected) colors.onPrimary else colors.onErrorContainer
+        Card(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(top = 12.dp),
+            colors = CardDefaults.defaultColors(
+                color = if (connected) colors.primary else colors.errorContainer,
+                contentColor = content,
+            ),
+            insideMargin = PaddingValues(horizontal = 20.dp, vertical = 18.dp),
+        ) {
+            Text(
+                text = stringResource(if (connected) R.string.state_on else R.string.state_off),
+                color = content,
+                fontSize = 22.sp,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = notice ?: if (connected) {
+                    stringResource(R.string.state_on_detail, selected.size)
+                } else {
+                    stringResource(R.string.state_off_detail)
+                },
+                color = content.copy(alpha = 0.8f),
+                fontSize = 14.sp,
+            )
+        }
+    }
+
+    /** Rows drawn as one card: rounded at the group's ends only. */
+    private fun LazyListScope.group(entries: List<AppEntry>, prefix: String, row: @Composable (AppEntry) -> Unit) {
+        itemsIndexed(entries, key = { _, app -> "$prefix:${app.packageName}" }) { index, app ->
+            val top = if (index == 0) CardDefaults.CornerRadius else 0.dp
+            val bottom = if (index == entries.lastIndex) CardDefaults.CornerRadius else 0.dp
+            Box(
+                modifier = Modifier
+                    .padding(horizontal = 12.dp)
+                    .clip(miuixUnevenShape(topStart = top, topEnd = top, bottomEnd = bottom, bottomStart = bottom))
+                    .background(MiuixTheme.colorScheme.surfaceContainer),
+            ) { row(app) }
+        }
+    }
+
+    /** A chosen app's options, in a sheet: whether face continues by itself, and leaving the list. */
+    @Composable
+    private fun Options(app: AppEntry, onDismiss: () -> Unit) {
+        var show by remember(app.packageName) { mutableStateOf(true) }
+        SuperBottomSheet(
+            show = show,
+            title = app.label,
+            onDismissRequest = { show = false },
+            onDismissFinished = onDismiss,
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Card(colors = CardDefaults.defaultColors(color = MiuixTheme.colorScheme.surfaceContainerHigh)) {
+                    SuperSwitch(
+                        title = stringResource(R.string.auto_continue),
+                        summary = stringResource(R.string.auto_continue_summary),
+                        checked = app.packageName !in awaiting,
+                        onCheckedChange = { setAutoContinue(app, it) },
+                    )
+                }
+                TextButton(
+                    text = stringResource(R.string.remove),
+                    onClick = {
+                        toggle(app)
+                        show = false
+                    },
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp),
+                )
+            }
+        }
+    }
+
+    /**
+     * The language button and its list. The choice is the app's own language, which Android keeps and applies
+     * itself, recreating the screen; following the system clears it.
+     */
+    @Composable
+    private fun LanguageChoice() {
+        var show by remember { mutableStateOf(false) }
+        val options = listOf(stringResource(R.string.language_system)) + Language.OFFERED.map { it.second }
+        val chosen = remember { Language.chosen(this@SettingsActivity) }
+        Box {
+            IconButton(onClick = { show = true }) {
+                Icon(
+                    imageVector = Marks.Globe,
+                    contentDescription = stringResource(R.string.language),
+                    tint = MiuixTheme.colorScheme.onSurface,
+                )
+            }
+            SuperListPopup(
+                show = show,
+                alignment = PopupPositionProvider.Align.End,
+                onDismissRequest = { show = false },
+            ) {
+                ListPopupColumn {
+                    options.forEachIndexed { index, option ->
+                        DropdownImpl(
+                            text = option,
+                            optionSize = options.size,
+                            isSelected = index == chosen,
+                            index = index,
+                            onSelectedIndexChange = {
+                                show = false
+                                if (it != chosen) Language.choose(this@SettingsActivity, it)
+                            },
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    /** What FacePass is, its version, and who made it, with the way to its repository. */
+    @Composable
+    private fun About(onDismiss: () -> Unit) {
+        var show by remember { mutableStateOf(true) }
+        val icon = remember { bitmap(packageManager.getApplicationIcon(packageName), ICON_LARGE_PX) }
+        val version = remember {
+            runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrNull().orEmpty()
+        }
+        SuperBottomSheet(
+            show = show,
+            onDismissRequest = { show = false },
+            onDismissFinished = onDismiss,
+        ) {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                icon?.let { Image(bitmap = it, contentDescription = null, modifier = Modifier.size(72.dp)) }
+                Spacer(modifier = Modifier.height(12.dp))
+                Text(text = stringResource(R.string.app_name), fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
+                Text(
+                    text = stringResource(R.string.about_version, version),
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    fontSize = 14.sp,
+                )
+                Spacer(modifier = Modifier.height(16.dp))
+                Text(
+                    text = stringResource(R.string.about_intro),
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    fontSize = 15.sp,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.padding(horizontal = 8.dp),
+                )
+                Spacer(modifier = Modifier.height(20.dp))
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.defaultColors(color = MiuixTheme.colorScheme.surfaceContainerHigh),
+                ) {
+                    SuperArrow(
+                        title = AUTHOR,
+                        summary = stringResource(R.string.about_author),
+                        onClick = { runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(REPOSITORY))) } },
+                    )
+                }
+            }
+        }
+    }
+
+    @Composable
+    private fun Line(text: String) {
+        Box(modifier = Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
+            Text(text = text, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+        }
+    }
+
+    @Composable
+    private fun AppIcon(app: AppEntry) {
+        val icon by produceState(icons.get(app.packageName), app.packageName) {
+            if (value == null) {
+                value = withContext(Dispatchers.IO) {
+                    runCatching { app.info.loadIcon(packageManager) }.getOrNull()?.let { bitmap(it, ICON_PX) }
+                }?.also { icons.put(app.packageName, it) }
+            }
+        }
+        Box(modifier = Modifier.padding(end = 14.dp).size(42.dp)) {
+            icon?.let { Image(bitmap = it, contentDescription = null, modifier = Modifier.size(42.dp)) }
+        }
+    }
+
+    private fun bitmap(icon: Drawable, px: Int): ImageBitmap? =
+        runCatching { icon.toBitmap(px, px).asImageBitmap() }.getOrNull()
+
+    private fun others(all: List<AppEntry>, query: String, showSystem: Boolean): List<AppEntry> = all
+        .filter { it.packageName !in selected && (showSystem || !it.isSystem) }
+        .filter {
+            query.isEmpty() ||
+                it.label.contains(query, ignoreCase = true) ||
+                it.packageName.contains(query, ignoreCase = true)
+        }
+
+    /** Each step is kept at once and shown at once, as a scan shows it, until the drag rests. */
+    private fun onSpanDragged(value: Float) {
+        val step = Math.round(value).coerceIn(0, FluidSpan.MAX)
+        span = step
+        prefs?.edit()?.putInt(FluidSpan.KEY, step)?.apply()
+        preview.dragged(step)
+    }
 
     private fun onServiceChanged(service: XposedService?) {
-        prefs = service?.let { runCatching { it.getRemotePreferences(Whitelist.PREFS_GROUP) }.getOrNull() }
-        selected.clear()
-        prefs?.getStringSet(Whitelist.KEY_PACKAGES, null)?.let { selected.addAll(it) }
-        statusView.text = if (prefs != null) {
-            getString(R.string.status_ready, selected.size)
-        } else {
-            getString(R.string.status_no_service)
-        }
-        listView.isEnabled = prefs != null
-        refreshList()
+        val connected = service?.let { runCatching { it.getRemotePreferences(Whitelist.PREFS_GROUP) }.getOrNull() }
+        prefs = connected
+        selected = connected?.getStringSet(Whitelist.KEY_PACKAGES, null)?.toSet().orEmpty()
+        awaiting = connected?.getStringSet(Assent.KEY_PACKAGES, null)?.toSet().orEmpty()
+        span = (connected?.getInt(FluidSpan.KEY, 0) ?: 0).coerceIn(0, FluidSpan.MAX)
+        keyTrial = connected?.getBoolean(KeyTrial.KEY, false) == true
+        notice = null
     }
 
     private fun loadApps() {
-        emptyView.setText(R.string.loading)
         val pm = packageManager
         val selfPackage = packageName
         worker.execute {
-            val apps = pm.getInstalledApplications(PackageManager.ApplicationInfoFlags.of(0))
+            val loaded = pm.getInstalledApplications(PackageManager.ApplicationInfoFlags.of(0))
                 .asSequence()
                 .filter { it.packageName != selfPackage }
                 .map {
@@ -150,65 +505,40 @@ class SettingsActivity : Activity() {
                         label = it.loadLabel(pm).toString(),
                         isSystem = it.flags and
                             (ApplicationInfo.FLAG_SYSTEM or ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) != 0,
-                        info = it
+                        info = it,
                     )
                 }
                 .sortedBy { it.label.lowercase() }
                 .toList()
-            runOnUiThread {
-                if (isDestroyed) return@runOnUiThread
-                allApps = apps
-                emptyView.setText(R.string.no_match)
-                refreshList()
-            }
+            runOnUiThread { if (!isDestroyed) apps = loaded }
         }
-    }
-
-    private fun refreshList() {
-        shownApps = allApps
-            .filter { showSystem || !it.isSystem || it.packageName in selected }
-            .filter {
-                query.isEmpty() ||
-                    it.label.contains(query, ignoreCase = true) ||
-                    it.packageName.contains(query, ignoreCase = true)
-            }
-            // Ticked apps first: the whitelist is read at a glance.
-            .sortedByDescending { it.packageName in selected }
-        adapter.notifyDataSetChanged()
     }
 
     private fun toggle(app: AppEntry) {
         val editablePrefs = prefs ?: return
-        if (!selected.remove(app.packageName)) selected.add(app.packageName)
+        selected = if (app.packageName in selected) selected - app.packageName else selected + app.packageName
         editablePrefs.edit().putStringSet(Whitelist.KEY_PACKAGES, HashSet(selected)).apply()
-        statusView.text = getString(R.string.status_ready, selected.size)
-        adapter.notifyDataSetChanged()
+        notice = null
     }
 
-    private fun iconFor(app: AppEntry): Drawable =
-        iconCache.getOrPut(app.packageName) { app.info.loadIcon(packageManager) }
+    private fun setAutoContinue(app: AppEntry, on: Boolean) {
+        val editablePrefs = prefs ?: return
+        awaiting = if (on) awaiting - app.packageName else awaiting + app.packageName
+        editablePrefs.edit().putStringSet(Assent.KEY_PACKAGES, HashSet(awaiting)).apply()
+    }
+
+    private fun chooseKeyTrial(on: Boolean) {
+        val editablePrefs = prefs ?: return
+        keyTrial = on
+        editablePrefs.edit().putBoolean(KeyTrial.KEY, on).apply()
+    }
 
     private companion object {
-        const val FLUID_CHANNEL = FaceHint.CHANNEL_ID
-        const val FLUID_NOTIFICATION_ID = 4095
-    }
+        const val ICON_PX = 126
+        const val ICON_LARGE_PX = 216
 
-    private val adapter = object : BaseAdapter() {
-        override fun getCount() = shownApps.size
-        override fun getItem(position: Int) = shownApps[position]
-        override fun getItemId(position: Int) = position.toLong()
-
-        override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
-            val view = convertView ?: layoutInflater.inflate(R.layout.item_app, parent, false)
-            val app = shownApps[position]
-            view.findViewById<ImageView>(R.id.icon).setImageDrawable(iconFor(app))
-            view.findViewById<TextView>(R.id.label).text = app.label
-            view.findViewById<TextView>(R.id.package_name).text = app.packageName
-            view.findViewById<CheckBox>(R.id.checkbox).apply {
-                isChecked = app.packageName in selected
-                isEnabled = prefs != null
-            }
-            return view
-        }
+        const val AUTHOR = "axiom-fn"
+        const val REPOSITORY = "https://github.com/axiom-fn/FacePass"
+        const val ICON_CACHE = 200
     }
 }

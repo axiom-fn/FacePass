@@ -1,5 +1,14 @@
 [versions]
 agp = "9.3.2"
+kotlin = "2.3.20"
+miuix = "0.8.8"
+activityCompose = "1.13.0"
+
+[libraries]
+miuix = { module = "top.yukonga.miuix.kmp:miuix", version.ref = "miuix" }
+activity-compose = { module = "androidx.activity:activity-compose", version.ref = "activityCompose" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }
+kotlin-android = { id = "org.jetbrains.kotlin.android", version.ref = "kotlin" }
+kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }

@@ -1,0 +1,7 @@
+<resources>
+    <!-- Miuix draws its own title bar; the window has none. -->
+    <style name="Theme.FacePass" parent="@android:style/Theme.DeviceDefault.DayNight">
+        <item name="android:windowActionBar">false</item>
+        <item name="android:windowNoTitle">true</item>
+    </style>
+</resources>

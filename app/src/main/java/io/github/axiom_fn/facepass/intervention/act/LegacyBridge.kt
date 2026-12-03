@@ -22,6 +22,7 @@ import io.github.axiom_fn.facepass.substance.Request
 import io.github.libxposed.api.XposedInterface
 import java.lang.reflect.Method
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.Executor
 import java.util.concurrent.atomic.AtomicLong
 
 /**
@@ -29,8 +30,10 @@ import java.util.concurrent.atomic.AtomicLong
  * where face may answer. Whichever sensor answers, the app hears fingerprint.
  *
  * Android does the same for under-display sensors (FingerprintService.authenticateWithPrompt). The prompt is
- * built on the app's own binder thread, so AuthService takes the app as its caller. A request with a key,
- * one judged otherwise, or one from a user without face goes on to the fingerprint service untouched.
+ * built on the app's own binder thread, so AuthService takes the app as its caller. A request with a key is
+ * carried with its operation, so that the token the prompt hands Keystore is the one the key waits for; it
+ * is judged fingerprint only unless the user tries face for it (KeyTrial). A request judged otherwise, or
+ * one from a user without face, goes on to the fingerprint service untouched.
  */
 object LegacyBridge : Act("legacy bridge", Place.SYSTEM_SERVER) {
 
@@ -45,6 +48,9 @@ object LegacyBridge : Act("legacy bridge", Place.SYSTEM_SERVER) {
     private class Layout(val operation: Int, val receiver: Int, val options: Int, val packageName: Int, val returnsId: Boolean)
 
     @Volatile private var layout: Layout? = null
+
+    /** BiometricPrompt's hidden authenticateForOperation(cancel, executor, callback, operationId); null if absent. */
+    @Volatile private var forOperation: Method? = null
 
     /** Request ids handed back for bridged requests: far above any the fingerprint service issues. */
     private val nextRequestId = AtomicLong(1L shl 48)
@@ -68,6 +74,11 @@ object LegacyBridge : Act("legacy bridge", Place.SYSTEM_SERVER) {
             returnsId = authenticate.returnType == Long::class.javaPrimitiveType,
         )
         check(layout!!.options >= 0 || layout!!.packageName >= 0) { "no package in $authenticate" }
+
+        forOperation = BiometricPrompt::class.java.methods.firstOrNull {
+            it.parameterTypes.contentEquals(OPERATION_PARAMETERS)
+        }
+        if (forOperation == null) Journal.info("$name: no keyed prompt; keyed requests left to fingerprint")
 
         hook(authenticate, request)
         binder.methodsNamed("cancelAuthentication").forEach { hook(it, cancel) }
@@ -101,7 +112,8 @@ object LegacyBridge : Act("legacy bridge", Place.SYSTEM_SERVER) {
         val uid = Binder.getCallingUid()
         val requestUser = Device.userOf(uid)
         val subject = "$packageName (user $requestUser)"
-        val verdict = Judgment.of(Request(packageName, requestUser, chain.getArg(at.operation) as? Long ?: 0L))
+        val operationId = chain.getArg(at.operation) as? Long ?: 0L
+        val verdict = Judgment.of(Request(packageName, requestUser, operationId))
         if (verdict != Verdict.Face) {
             Journal.info("$subject: old fingerprint request, $verdict; left to fingerprint")
             return@Hooker chain.proceed()
@@ -114,7 +126,7 @@ object LegacyBridge : Act("legacy bridge", Place.SYSTEM_SERVER) {
         }
 
         val receiver = FingerprintReceiver(chain.getArg(at.receiver) ?: return@Hooker chain.proceed())
-        runCatching { bridge(packageName!!, faceUser, requestUser, receiver) }
+        runCatching { bridge(packageName!!, faceUser, requestUser, receiver, operationId) }
             .onSuccess { Journal.info("$subject: old fingerprint request taken into the prompt (face user $faceUser)") }
             .map { id -> if (at.returnsId) id else null }
             .getOrElse {
@@ -152,9 +164,16 @@ object LegacyBridge : Act("legacy bridge", Place.SYSTEM_SERVER) {
 
     /**
      * Opens the prompt as the app in [faceUser], whose face answers; the app in [receiverUser] hears the result.
-     * The two users differ only for a clone. Returns the request id the app will cancel with.
+     * The two users differ only for a clone. A request with a key opens it for [operationId], the key's.
+     * Returns the request id the app will cancel with.
      */
-    private fun bridge(packageName: String, faceUser: Int, receiverUser: Int, receiver: FingerprintReceiver): Long {
+    private fun bridge(
+        packageName: String,
+        faceUser: Int,
+        receiverUser: Int,
+        receiver: FingerprintReceiver,
+        operationId: Long,
+    ): Long {
         val system = Device.systemContext() ?: error("no system context")
         val app = Context::class.java
             .getMethod("createPackageContextAsUser", String::class.java, Int::class.javaPrimitiveType, UserHandle::class.java)
@@ -177,7 +196,13 @@ object LegacyBridge : Act("legacy bridge", Place.SYSTEM_SERVER) {
         open[id] = signal
         bridging.set(true)
         try {
-            prompt.authenticate(signal, executor, answer(id, receiverUser, receiver, subject))
+            val callback = answer(id, receiverUser, receiver, subject)
+            if (operationId == 0L) {
+                prompt.authenticate(signal, executor, callback)
+            } else {
+                val keyed = forOperation ?: error("no prompt for an operation")
+                keyed.invoke(prompt, signal, executor, callback, operationId)
+            }
         } catch (t: Throwable) {
             open.remove(id)
             throw t
@@ -210,4 +235,11 @@ object LegacyBridge : Act("legacy bridge", Place.SYSTEM_SERVER) {
         val id = resources.getIdentifier(name, "string", "android")
         return if (id != 0) resources.getString(id) else null
     }
+
+    private val OPERATION_PARAMETERS = arrayOf(
+        CancellationSignal::class.java,
+        Executor::class.java,
+        BiometricPrompt.AuthenticationCallback::class.java,
+        Long::class.javaPrimitiveType,
+    )
 }

@@ -10,10 +10,10 @@ object WhitelistRule : Rule {
         if (request.packageName in Whitelist) null else Verdict.Stock
 }
 
-/** A key-bound request needs a strong biometric, and ColorOS face is not one. */
+/** A key-bound request needs a strong biometric, and ColorOS face is not one; unless the user tries it (KeyTrial). */
 object KeyBindingRule : Rule {
     override fun judge(request: Request): Verdict? =
-        if (request.bindsKey) Verdict.FingerprintOnly("key-bound") else null
+        if (request.bindsKey && !KeyTrial.on) Verdict.FingerprintOnly("key-bound") else null
 }
 
 /**

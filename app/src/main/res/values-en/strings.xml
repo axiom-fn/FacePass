@@ -1,0 +1,33 @@
+<resources>
+    <string name="xposed_description">Lets ColorOS face unlock serve BiometricPrompt in chosen apps.</string>
+    <string name="state_on">Active</string>
+    <string name="state_on_detail">%1$d apps can use face</string>
+    <string name="state_off">Inactive</string>
+    <string name="state_off_detail">Enable FacePass in LSPosed</string>
+    <string name="section_settings">Settings</string>
+    <string name="fluid_span">Fluid Cloud length</string>
+    <string name="key_trial">Keystore keys</string>
+    <string name="key_trial_summary">Experimental · After turning on, turn the app\'s fingerprint login off and on once</string>
+    <string name="show_system">Show system apps</string>
+    <string name="section_chosen">Chosen apps %1$d</string>
+    <string name="section_apps">All apps</string>
+    <string name="continue_auto">Auto-continue</string>
+    <string name="continue_awaited">Tap Continue</string>
+    <string name="auto_continue">Auto-continue</string>
+    <string name="auto_continue_summary">Finish as soon as face passes</string>
+    <string name="remove">Remove</string>
+    <string name="search_hint">Search apps</string>
+    <string name="loading">Loading…</string>
+    <string name="no_match">No matching apps</string>
+    <string name="fluid_channel_name">Face scan</string>
+    <string name="fluid_title">Looking for your face</string>
+    <string name="fluid_chip">Face</string>
+    <string name="fluid_failed_title">Face not recognized</string>
+    <string name="fluid_need_permission">Allow notifications to preview</string>
+    <string name="about">About</string>
+    <string name="about_version">Version %1$s</string>
+    <string name="about_intro">Works only where the app itself supports fingerprint and has it turned on.</string>
+    <string name="about_author">Author · GitHub</string>
+    <string name="language">Language</string>
+    <string name="language_system">System default</string>
+</resources>

@@ -3,6 +3,7 @@ package io.github.axiom_fn.facepass.intervention.act
 import android.content.Context
 import io.github.axiom_fn.facepass.intervention.Act
 import io.github.axiom_fn.facepass.intervention.Place
+import io.github.axiom_fn.facepass.judgment.Assent
 import io.github.axiom_fn.facepass.judgment.Whitelist
 import io.github.axiom_fn.facepass.organon.Journal
 import io.github.axiom_fn.facepass.organon.field
@@ -21,6 +22,8 @@ import java.util.WeakHashMap
  *
  * Medium size from the start, since ColorOS draws nothing in the small one; no confirmation unless
  * asked for, since a medium panel otherwise demands one; fingerprint started together with face.
+ * A confirmation asked for is waived too, unless the user keeps it for the app (Assent): the Continue
+ * step is taken out before the panel is built, so the prompt is drawn as for an app that never asked.
  * The view model may outlive the prompt, so what was set is undone before the next prompt that is not ours.
  */
 object PromptPanel : Act("prompt panel", Place.SYSTEM_UI) {
@@ -46,8 +49,12 @@ object PromptPanel : Act("prompt panel", Place.SYSTEM_UI) {
     @Volatile private var layout: Layout? = null
     @Volatile private var current: Change? = null
 
-    /** View models changed by this module, with whether their prompt asked for confirmation. */
+    /** View models changed by this module, with whether their prompt still waits for Continue. */
     private val changed: MutableMap<Any, Boolean> = Collections.synchronizedMap(WeakHashMap())
+
+    /** Whether the prompt now showing belongs to a chosen app, whatever sensors it admits. */
+    @Volatile var ofChosenApp = false
+        private set
 
     override fun apply(loader: ClassLoader) {
         val config = loader.load("com.android.systemui.biometrics.AuthContainerView\$Config")
@@ -90,6 +97,7 @@ object PromptPanel : Act("prompt panel", Place.SYSTEM_UI) {
                 adjust(at, config, viewModel, faceProps)
             }.onFailure {
                 current = null
+                ofChosenApp = false
                 Journal.error("$name: prompt left unchanged", it)
             }
         }
@@ -97,21 +105,37 @@ object PromptPanel : Act("prompt panel", Place.SYSTEM_UI) {
     }
 
     private fun adjust(at: Layout, config: Any, viewModel: Any, faceProps: List<*>?) {
-        if (config.read("mOpPackageName") as? String in Whitelist && includesFace(config, faceProps)) {
+        val packageName = config.read("mOpPackageName") as? String
+        ofChosenApp = packageName in Whitelist
+        if (ofChosenApp && includesFace(config, faceProps)) {
             val askedToConfirm = runCatching { config.read("mRequireConfirmation") as Boolean }.getOrDefault(true)
+            val awaits = askedToConfirm && (Assent.awaited(packageName) || !waive(config, packageName))
             at.flowSet.invoke(at.forceMedium.get(viewModel), true)
             // Pending -> Normal: fingerprint starts with the prompt instead of after face fails.
-            if (!askedToConfirm) at.startFingerprint.invoke(viewModel, false)
-            changed[viewModel] = askedToConfirm
-            current = Change(autoConfirm = !askedToConfirm, text = eitherText(config))
+            if (!awaits) at.startFingerprint.invoke(viewModel, false)
+            changed[viewModel] = awaits
+            current = Change(autoConfirm = !awaits, text = eitherText(config))
             return
         }
         current = null
-        val askedToConfirm = changed.remove(viewModel) ?: return
+        val awaited = changed.remove(viewModel) ?: return
         at.flowSet.invoke(at.forceMedium.get(viewModel), false)
         val mode = at.startMode.get(viewModel)
-        if (!askedToConfirm && at.flowGet.invoke(mode) !== at.pending) at.flowSet.invoke(mode, at.pending)
+        if (!awaited && at.flowGet.invoke(mode) !== at.pending) at.flowSet.invoke(mode, at.pending)
     }
+
+    /**
+     * Takes the Continue step out of a prompt not yet built: from the Config, and from the PromptInfo
+     * the prompt's interactor reads. Both are SystemUI's own copies; system_server accepts the
+     * dismissal "confirmation not required" in any state. False when the step could not be taken out.
+     */
+    private fun waive(config: Any, packageName: String?): Boolean = runCatching {
+        config.read("mPromptInfo")?.let { info ->
+            info.javaClass.getMethod("setConfirmationRequested", Boolean::class.javaPrimitiveType).invoke(info, false)
+        }
+        config.javaClass.field("mRequireConfirmation").setBoolean(config, false)
+        Journal.info("$packageName: Continue waived")
+    }.onFailure { Journal.error("$name: Continue not waived for $packageName", it) }.isSuccess
 
     /** Whether the sensors admitted to this prompt (Config.mSensorIds) include a face sensor. */
     private fun includesFace(config: Any, faceProps: List<*>?): Boolean {

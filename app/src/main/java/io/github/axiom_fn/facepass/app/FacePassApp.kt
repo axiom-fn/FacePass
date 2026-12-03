@@ -6,7 +6,7 @@ import android.app.NotificationManager
 import android.os.Handler
 import android.os.Looper
 import io.github.axiom_fn.facepass.R
-import io.github.axiom_fn.facepass.intervention.act.FaceHint
+import io.github.axiom_fn.facepass.substance.FluidHint
 import io.github.libxposed.service.XposedService
 import io.github.libxposed.service.XposedServiceHelper
 
@@ -36,7 +36,7 @@ class FacePassApp : Application() {
     /** Default importance, which Fluid Cloud needs; silent, since it shows at every scan. */
     private fun createFaceHintChannel() {
         val channel = NotificationChannel(
-            FaceHint.CHANNEL_ID,
+            FluidHint.CHANNEL_ID,
             getString(R.string.fluid_channel_name),
             NotificationManager.IMPORTANCE_DEFAULT
         ).apply {

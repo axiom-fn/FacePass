@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The padlock of the face hint, shut. Its parts are named for the animations built on it. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- Lowered a little, so the opened shackle keeps within the icon. -->
+    <group
+        android:name="lock"
+        android:translateY="1">
+        <group
+            android:name="shackle"
+            android:pivotX="16"
+            android:pivotY="11">
+            <path
+                android:fillColor="#00000000"
+                android:pathData="M8,11V7.6a4,4 0,0 1,8 0V11"
+                android:strokeWidth="2"
+                android:strokeColor="#FFFFFFFF"
+                android:strokeLineCap="round" />
+        </group>
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:pathData="M7.5,10.5h9a2.5,2.5 0,0 1,2.5 2.5v5a2.5,2.5 0,0 1,-2.5 2.5h-9a2.5,2.5 0,0 1,-2.5 -2.5v-5a2.5,2.5 0,0 1,2.5 -2.5z" />
+    </group>
+</vector>
