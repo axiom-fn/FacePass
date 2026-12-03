@@ -23,7 +23,8 @@ import java.util.WeakHashMap
  * The face hint: the act that shows the Fluid Cloud hint (FluidHint) while face runs: shut while the
  * face is looked for, shaking for a moment when face is refused or gives up, opening when the prompt is
  * passed. A Live Update notification, posted as the module app through NotificationManagerInternal;
- * QuietHint keeps it compact, without a heads-up, and StillCloud keeps a tap from opening it.
+ * QuietHint keeps it compact, without a heads-up, UnlistedHint keeps it to the status bar,
+ * and StillCloud keeps a tap from opening it.
  */
 object FaceHint : Act("face hint", Place.SYSTEM_SERVER) {
 
@@ -77,7 +78,9 @@ object FaceHint : Act("face hint", Place.SYSTEM_SERVER) {
 
     private val started = XposedInterface.Hooker { chain ->
         val result = chain.proceed()
-        chain.getThisObject()?.let { runCatching { show(Session(it)) }.onFailure { e -> Journal.error("$name: not shown", e) } }
+        chain.getThisObject()?.let {
+            runCatching { show(Session(it)) }.onFailure { e -> Journal.error("$name: not shown", e) }
+        }
         result
     }
 
@@ -180,7 +183,8 @@ object FaceHint : Act("face hint", Place.SYSTEM_SERVER) {
         val loader = loader ?: return null
         return runCatching {
             val internal = loader.load(NOTIFICATIONS)
-            val context = Device.systemContext()!!.createPackageContext(moduleInfo.packageName, Context.CONTEXT_IGNORE_SECURITY)
+            val context = Device.systemContext()!!
+                .createPackageContext(moduleInfo.packageName, Context.CONTEXT_IGNORE_SECURITY)
             Poster(
                 service = loader.load("com.android.server.LocalServices")
                     .getMethod("getService", Class::class.java).invoke(null, internal)!!,

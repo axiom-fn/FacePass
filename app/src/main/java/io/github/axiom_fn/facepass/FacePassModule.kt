@@ -20,6 +20,7 @@ import io.github.axiom_fn.facepass.intervention.act.PromptPanel
 import io.github.axiom_fn.facepass.intervention.act.QuietHint
 import io.github.axiom_fn.facepass.intervention.act.SensorMark
 import io.github.axiom_fn.facepass.intervention.act.StillCloud
+import io.github.axiom_fn.facepass.intervention.act.UnlistedHint
 import io.github.axiom_fn.facepass.intervention.witness.OutcomeWitness
 import io.github.axiom_fn.facepass.intervention.witness.PowerKeyWitness
 import io.github.axiom_fn.facepass.intervention.witness.QueryWitness
@@ -39,7 +40,7 @@ class FacePassModule : XposedModule() {
         RequestIntake, OutcomeWitness, PowerKeyWitness, QueryWitness,
         ForegroundRecognition, FaceGate, CameraTakeover, FaceHint, EarlySuccess, LegacyBridge,
         FingerprintFallback, KeyedFace, BoundFace, ContinueStep,
-        PromptPanel, BareIcon, SensorMark, QuietHint, StillCloud, AppAside, ClearBackdrop,
+        PromptPanel, BareIcon, SensorMark, QuietHint, UnlistedHint, StillCloud, AppAside, ClearBackdrop,
     )
 
     override fun onSystemServerStarting(param: XposedModuleInterface.SystemServerStartingParam) {
@@ -47,7 +48,9 @@ class FacePassModule : XposedModule() {
     }
 
     override fun onPackageReady(param: XposedModuleInterface.PackageReadyParam) {
-        if (param.packageName == Place.SYSTEM_UI.process && param.isFirstPackage) install(Place.SYSTEM_UI, param.classLoader)
+        if (param.packageName == Place.SYSTEM_UI.process && param.isFirstPackage) {
+            install(Place.SYSTEM_UI, param.classLoader)
+        }
     }
 
     override fun onHotReloading(param: XposedModuleInterface.HotReloadingParam) = true
@@ -58,7 +61,8 @@ class FacePassModule : XposedModule() {
             ?: Thread.currentThread().contextClassLoader
             ?: return
         param.oldHookHandles.forEach { runCatching { it.unhook() } }
-        val place = if (Application.getProcessName() == Place.SYSTEM_UI.process) Place.SYSTEM_UI else Place.SYSTEM_SERVER
+        val inSystemUi = Application.getProcessName() == Place.SYSTEM_UI.process
+        val place = if (inSystemUi) Place.SYSTEM_UI else Place.SYSTEM_SERVER
         install(place, loader)
     }
 

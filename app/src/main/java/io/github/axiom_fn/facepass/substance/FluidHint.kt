@@ -15,8 +15,8 @@ import org.json.JSONObject
  * Drawn by the Fluid Cloud plugin from the layouts it reads in the extras. The compact one is "t_sym":
  * first and last icon, with an invisible title between them whose width is the span. The plugin takes it
  * only with a card, so a plain card is given, which is never shown: QuietHint keeps the notification from
- * peeking, StillCloud keeps a tap from opening it. Should the plugin refuse the layout, it draws the
- * notification's own icon and short text instead.
+ * peeking, UnlistedHint keeps it to the status bar, StillCloud keeps a tap from opening it.
+ * Should the plugin refuse the layout, it draws the notification's own icon and short text instead.
  */
 object FluidHint {
 
