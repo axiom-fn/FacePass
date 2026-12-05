@@ -18,7 +18,13 @@ import java.lang.reflect.Modifier
  */
 object RequestIntake : Witness("request intake", Place.SYSTEM_SERVER) {
 
-    private class Layout(val operation: Int, val promptInfo: Int, val packageName: Int, val user: Int, val createPromptInfo: Int)
+    private class Layout(
+        val operation: Int,
+        val promptInfo: Int,
+        val packageName: Int,
+        val user: Int,
+        val createPromptInfo: Int,
+    )
 
     @Volatile private var layout: Layout? = null
 

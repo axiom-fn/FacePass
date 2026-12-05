@@ -30,12 +30,15 @@ object EarlySuccess : Act("early success", Place.SYSTEM_SERVER) {
 
     override fun apply(loader: ClassLoader) {
         val session = loader.load(Session.CLASS)
-        val animatedIn = session.methodsNamed("onDialogAnimatedIn").also { check(it.isNotEmpty()) { "no onDialogAnimatedIn" } }
+        val animatedIn = session.methodsNamed("onDialogAnimatedIn")
+            .also { check(it.isNotEmpty()) { "no onDialogAnimatedIn" } }
         val success = session.methodsNamed("onAuthenticationSucceeded").single()
         succeeded = success
 
         animatedIn.forEach { hook(it, shown) }
-        listOf("onDialogDismissed", "onCancelAuthSession", "onClientDied").flatMap(session::methodsNamed).forEach { hook(it, ended) }
+        listOf("onDialogDismissed", "onCancelAuthSession", "onClientDied")
+            .flatMap(session::methodsNamed)
+            .forEach { hook(it, ended) }
         hook(success, early)
     }
 

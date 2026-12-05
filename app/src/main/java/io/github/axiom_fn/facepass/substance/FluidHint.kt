@@ -9,13 +9,14 @@ import org.json.JSONObject
 
 /**
  * The Fluid Cloud hint: the Live Update by which a face scan shows in ColorOS's Fluid Cloud, a padlock
- * at the left and a face at the right, as on the iPhone. The padlock stays shut while the face is looked
- * for, shakes when it is refused, and opens when the prompt is passed; the face never changes.
+ * at the left and a face at the right, as on the iPhone. The face is drawn in the green ColorOS gives face
+ * unlock, and never changes. The padlock stays shut while the face is looked for, shakes when it is
+ * refused, and opens when the prompt is passed.
  *
  * Drawn by the Fluid Cloud plugin from the layouts it reads in the extras. The compact one is "t_sym":
  * first and last icon, with an invisible title between them whose width is the span. The plugin takes it
  * only with a card, so a plain card is given, which is never shown: QuietHint keeps the notification from
- * peeking, UnlistedHint keeps it to the status bar, StillCloud keeps a tap from opening it.
+ * peeking, UnlistedHint keeps it to the status bar, StillCloud keeps a tap or a long press from opening it.
  * Should the plugin refuse the layout, it draws the notification's own icon and short text instead.
  */
 object FluidHint {
@@ -72,7 +73,7 @@ object FluidHint {
         val layout = JSONObject()
             .put("type", "t_sym")
             .put("firstIcon", picture(context, state.padlock, state.animation))
-            .put("lastIcon", picture(context, R.drawable.ic_stat_face, null))
+            .put("lastIcon", picture(context, R.drawable.ic_fluid_face, null))
         if (span > 0) layout.put("firstTitle", JSONObject().put("text", JOIN + STEP.repeat(span) + JOIN))
         return JSONObject().put("capsuleData", layout)
     }

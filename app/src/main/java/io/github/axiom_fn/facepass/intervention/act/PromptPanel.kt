@@ -73,7 +73,8 @@ object PromptPanel : Act("prompt panel", Place.SYSTEM_UI) {
             faceProps = types.withIndex().filter { it.value == List::class.java }.map { it.index }.getOrElse(1) { -1 },
             forceMedium = viewModel.field("_forceMediumSize"),
             startMode = viewModel.field("_fingerprintStartMode"),
-            pending = loader.load("com.android.systemui.biometrics.ui.viewmodel.FingerprintStartMode").field("Pending").get(null)!!,
+            pending = loader.load("com.android.systemui.biometrics.ui.viewmodel.FingerprintStartMode")
+                .field("Pending").get(null)!!,
             flowGet = flow.getMethod("getValue"),
             flowSet = flow.getMethod("setValue", Any::class.java),
             startFingerprint = viewModel.onlyMethod("ensureFingerprintHasStarted"),
@@ -83,7 +84,10 @@ object PromptPanel : Act("prompt panel", Place.SYSTEM_UI) {
         hook(viewModel.onlyMethod("needsExplicitConfirmation"), explicitConfirmation)
         hook(loader.load("$VIEW_MODEL\$isConfirmationRequired\$1").getDeclaredMethod("invokeSuspend", Any::class.java)
             .apply { isAccessible = true }, confirmationRequired)
-        hook(viewModel.onlyMethod("showAuthenticating") { it.parameterTypes.contentEquals(arrayOf(String::class.java, bool)) }, authenticating)
+        val showAuthenticating = viewModel.onlyMethod("showAuthenticating") {
+            it.parameterTypes.contentEquals(arrayOf(String::class.java, bool))
+        }
+        hook(showAuthenticating, authenticating)
         hook(container, construction)
     }
 

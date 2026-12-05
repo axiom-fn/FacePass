@@ -12,12 +12,14 @@ import android.util.LruCache
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.annotation.StringRes
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -51,12 +53,14 @@ import io.github.axiom_fn.facepass.R
 import io.github.axiom_fn.facepass.judgment.Assent
 import io.github.axiom_fn.facepass.judgment.FluidSpan
 import io.github.axiom_fn.facepass.judgment.KeyTrial
+import io.github.axiom_fn.facepass.judgment.Warrant
 import io.github.axiom_fn.facepass.judgment.Whitelist
 import io.github.libxposed.service.XposedService
 import java.util.concurrent.Executors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.basic.BasicComponent
+import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.basic.Checkbox
@@ -85,8 +89,9 @@ import top.yukonga.miuix.kmp.utils.overScrollVertical
 
 /**
  * The settings screen, drawn in Miuix: the module's state; the Fluid Cloud length (FluidSpan), previewed
- * while it is dragged, and the key trial (KeyTrial); the chosen apps, each with whether face continues by
- * itself; and every other app, to be chosen. What FacePass is, and who made it, is behind the mark at the top;
+ * while it is dragged, the unlock required before face (Warrant), and the key trial (KeyTrial); the chosen apps,
+ * each with whether face continues by itself and whether it is waived from the warrant; and every other app,
+ * to be chosen. What FacePass is, and who made it, is behind the mark at the top;
  * beside it, the language the screen speaks, kept as the app's own language by the system.
  */
 class SettingsActivity : ComponentActivity() {
@@ -116,6 +121,10 @@ class SettingsActivity : ComponentActivity() {
     private var awaiting by mutableStateOf<Set<String>>(emptySet())
     private var span by mutableIntStateOf(0)
     private var keyTrial by mutableStateOf(false)
+    private var warrant by mutableStateOf(Warrant.Level.OFF)
+
+    /** Chosen apps that keep face however the screen was unlocked. */
+    private var waived by mutableStateOf<Set<String>>(emptySet())
 
     /** A word in place of the state's detail, until the whitelist next changes. */
     private var notice by mutableStateOf<String?>(null)
@@ -203,6 +212,7 @@ class SettingsActivity : ComponentActivity() {
                             enabled = connected,
                             modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 12.dp),
                         )
+                        WarrantChoice(connected)
                         SuperSwitch(
                             title = stringResource(R.string.key_trial),
                             summary = stringResource(R.string.key_trial_summary),
@@ -225,9 +235,7 @@ class SettingsActivity : ComponentActivity() {
                     group(chosen, prefix = "chosen") { app ->
                         BasicComponent(
                             title = app.label,
-                            summary = stringResource(
-                                if (app.packageName in awaiting) R.string.continue_awaited else R.string.continue_auto,
-                            ),
+                            summary = summaryOf(app),
                             startAction = { AppIcon(app) },
                             endActions = {
                                 Checkbox(checked = true, onCheckedChange = { toggle(app) }, enabled = connected)
@@ -323,27 +331,98 @@ class SettingsActivity : ComponentActivity() {
         }
     }
 
-    /** A chosen app's options, in a sheet: whether face continues by itself, and leaving the list. */
+    /**
+     * The warrant, a slider of three steps from off to strict: its level at the end of the title, the name of
+     * each step beneath, and what the chosen one does below them.
+     */
+    @Composable
+    private fun WarrantChoice(connected: Boolean) {
+        val colors = MiuixTheme.colorScheme
+        val levels = Warrant.Level.entries
+        BasicComponent(
+            title = stringResource(R.string.warrant),
+            endActions = {
+                Text(text = stringResource(wordingOf(warrant).name), color = colors.onSurfaceVariantActions)
+            },
+            insideMargin = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 8.dp),
+        )
+        Slider(
+            value = warrant.step.toFloat(),
+            onValueChange = { chooseWarrant(Warrant.Level.of(Math.round(it))) },
+            valueRange = 0f..levels.last().step.toFloat(),
+            steps = levels.size - 2,
+            enabled = connected,
+            showKeyPoints = true,
+            modifier = Modifier.padding(horizontal = 16.dp),
+        )
+        Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = 6.dp)) {
+            levels.forEachIndexed { index, level ->
+                Text(
+                    text = stringResource(wordingOf(level).mark),
+                    fontSize = 12.sp,
+                    color = if (level == warrant) colors.primary else colors.onSurfaceVariantSummary,
+                    textAlign = when (index) {
+                        0 -> TextAlign.Start
+                        levels.lastIndex -> TextAlign.End
+                        else -> TextAlign.Center
+                    },
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        }
+        Text(
+            text = stringResource(wordingOf(warrant).summary),
+            fontSize = 13.sp,
+            color = colors.onSurfaceVariantSummary,
+            modifier = Modifier.padding(horizontal = 16.dp).padding(top = 10.dp, bottom = 14.dp),
+        )
+    }
+
+    /** A chosen app's line: how face continues, and the waiver while a warrant is required. */
+    @Composable
+    private fun summaryOf(app: AppEntry): String {
+        val step = stringResource(
+            if (app.packageName in awaiting) R.string.continue_awaited else R.string.continue_auto,
+        )
+        val isWaived = warrant != Warrant.Level.OFF && app.packageName in waived
+        return if (isWaived) stringResource(R.string.warrant_waived_mark, step) else step
+    }
+
+    /**
+     * A chosen app's options, in a sheet: whether face continues by itself, whether it is waived from the
+     * warrant while one is required, and leaving the list. Drawn as the screen is, white on the grey ground,
+     * so that a switch left off shows as plainly as it does there.
+     */
     @Composable
     private fun Options(app: AppEntry, onDismiss: () -> Unit) {
         var show by remember(app.packageName) { mutableStateOf(true) }
         SuperBottomSheet(
             show = show,
             title = app.label,
+            backgroundColor = MiuixTheme.colorScheme.surface,
             onDismissRequest = { show = false },
             onDismissFinished = onDismiss,
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Card(colors = CardDefaults.defaultColors(color = MiuixTheme.colorScheme.surfaceContainerHigh)) {
+                Card {
                     SuperSwitch(
                         title = stringResource(R.string.auto_continue),
                         summary = stringResource(R.string.auto_continue_summary),
                         checked = app.packageName !in awaiting,
                         onCheckedChange = { setAutoContinue(app, it) },
                     )
+                    if (warrant != Warrant.Level.OFF) {
+                        SuperSwitch(
+                            title = stringResource(R.string.warrant_waived),
+                            summary = stringResource(R.string.warrant_waived_summary),
+                            checked = app.packageName in waived,
+                            onCheckedChange = { setWaived(app, it) },
+                        )
+                    }
                 }
                 TextButton(
                     text = stringResource(R.string.remove),
+                    colors = ButtonDefaults.textButtonColors(color = MiuixTheme.colorScheme.surfaceContainer),
                     onClick = {
                         toggle(app)
                         show = false
@@ -404,6 +483,7 @@ class SettingsActivity : ComponentActivity() {
         }
         SuperBottomSheet(
             show = show,
+            backgroundColor = MiuixTheme.colorScheme.surface,
             onDismissRequest = { show = false },
             onDismissFinished = onDismiss,
         ) {
@@ -428,10 +508,7 @@ class SettingsActivity : ComponentActivity() {
                     modifier = Modifier.padding(horizontal = 8.dp),
                 )
                 Spacer(modifier = Modifier.height(20.dp))
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.defaultColors(color = MiuixTheme.colorScheme.surfaceContainerHigh),
-                ) {
+                Card(modifier = Modifier.fillMaxWidth()) {
                     SuperArrow(
                         title = AUTHOR,
                         summary = stringResource(R.string.about_author),
@@ -489,6 +566,9 @@ class SettingsActivity : ComponentActivity() {
         awaiting = connected?.getStringSet(Assent.KEY_PACKAGES, null)?.toSet().orEmpty()
         span = (connected?.getInt(FluidSpan.KEY, 0) ?: 0).coerceIn(0, FluidSpan.MAX)
         keyTrial = connected?.getBoolean(KeyTrial.KEY, false) == true
+        val off = Warrant.Level.OFF.step
+        warrant = Warrant.Level.of(connected?.getInt(Warrant.KEY_LEVEL, off) ?: off)
+        waived = connected?.getStringSet(Warrant.KEY_WAIVED, null)?.toSet().orEmpty()
         notice = null
     }
 
@@ -531,6 +611,31 @@ class SettingsActivity : ComponentActivity() {
         val editablePrefs = prefs ?: return
         keyTrial = on
         editablePrefs.edit().putBoolean(KeyTrial.KEY, on).apply()
+    }
+
+    /** Kept only when the step changes, not at every move of the drag. */
+    private fun chooseWarrant(level: Warrant.Level) {
+        val editablePrefs = prefs ?: return
+        if (level == warrant) return
+        warrant = level
+        editablePrefs.edit().putInt(Warrant.KEY_LEVEL, level.step).apply()
+    }
+
+    private fun setWaived(app: AppEntry, on: Boolean) {
+        val editablePrefs = prefs ?: return
+        waived = if (on) waived + app.packageName else waived - app.packageName
+        editablePrefs.edit().putStringSet(Warrant.KEY_WAIVED, HashSet(waived)).apply()
+    }
+
+    /** A level's words: its name beside the title, its mark beneath the slider, and what it does. */
+    private class Wording(@StringRes val name: Int, @StringRes val mark: Int, @StringRes val summary: Int)
+
+    private fun wordingOf(level: Warrant.Level) = when (level) {
+        Warrant.Level.OFF -> Wording(R.string.warrant_off, R.string.warrant_off, R.string.warrant_off_summary)
+        Warrant.Level.LOOSE ->
+            Wording(R.string.warrant_loose, R.string.warrant_loose_mark, R.string.warrant_loose_summary)
+        Warrant.Level.STRICT ->
+            Wording(R.string.warrant_strict, R.string.warrant_strict_mark, R.string.warrant_strict_summary)
     }
 
     private companion object {

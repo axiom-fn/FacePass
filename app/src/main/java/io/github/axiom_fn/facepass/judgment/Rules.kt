@@ -10,6 +10,19 @@ object WhitelistRule : Rule {
         if (request.packageName in Whitelist) null else Verdict.Stock
 }
 
+/**
+ * Face waits on the warrant: when the user requires one, only an unlocked span begun by a warranted unlock
+ * lets face in, waived apps aside. On the lock screen, before any unlock, there is no such span: fingerprint.
+ */
+object WarrantRule : Rule {
+    override fun judge(request: Request): Verdict? {
+        val level = Warrant.level()
+        if (level == Warrant.Level.OFF || Warrant.waived(request.packageName)) return null
+        if (Standing.unlock in level.admitted) return null
+        return Verdict.FingerprintOnly("${level.name.lowercase()} warrant, ${Standing.describe()}")
+    }
+}
+
 /** A key-bound request needs a strong biometric, and ColorOS face is not one; unless the user tries it (KeyTrial). */
 object KeyBindingRule : Rule {
     override fun judge(request: Request): Verdict? =

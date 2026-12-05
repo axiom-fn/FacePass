@@ -10,7 +10,7 @@ import java.util.WeakHashMap
  */
 object Judgment {
 
-    private val rules = listOf(WhitelistRule, KeyBindingRule, RetryRule)
+    private val rules = listOf(WhitelistRule, WarrantRule, KeyBindingRule, RetryRule)
 
     private val held: MutableMap<Any, Verdict> = Collections.synchronizedMap(WeakHashMap())
 

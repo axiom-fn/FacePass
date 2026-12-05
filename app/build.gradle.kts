@@ -19,8 +19,8 @@ android {
         applicationId = "io.github.axiom_fn.facepass"
         minSdk = 35
         targetSdk = 36
-        versionCode = 4
-        versionName = "2.0"
+        versionCode = 5
+        versionName = "3.0"
     }
 
     signingConfigs {

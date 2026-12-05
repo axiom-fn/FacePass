@@ -62,7 +62,8 @@ object Device {
         val identity = Binder.clearCallingIdentity()
         try {
             val face = systemContext()?.getSystemService("face") ?: return null
-            return face.javaClass.getMethod("hasEnrolledTemplates", Int::class.javaPrimitiveType).invoke(face, userId) as Boolean
+            val enrolled = face.javaClass.getMethod("hasEnrolledTemplates", Int::class.javaPrimitiveType)
+            return enrolled.invoke(face, userId) as Boolean
         } catch (_: Exception) {
             return null
         } finally {

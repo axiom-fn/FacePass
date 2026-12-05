@@ -24,7 +24,7 @@ import java.util.WeakHashMap
  * face is looked for, shaking for a moment when face is refused or gives up, opening when the prompt is
  * passed. A Live Update notification, posted as the module app through NotificationManagerInternal;
  * QuietHint keeps it compact, without a heads-up, UnlistedHint keeps it to the status bar,
- * and StillCloud keeps a tap from opening it.
+ * and StillCloud keeps a tap or a long press from opening it.
  */
 object FaceHint : Act("face hint", Place.SYSTEM_SERVER) {
 

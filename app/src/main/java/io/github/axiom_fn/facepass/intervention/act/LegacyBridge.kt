@@ -13,6 +13,7 @@ import io.github.axiom_fn.facepass.judgment.Judgment
 import io.github.axiom_fn.facepass.judgment.Verdict
 import io.github.axiom_fn.facepass.judgment.Whitelist
 import io.github.axiom_fn.facepass.organon.Journal
+import io.github.axiom_fn.facepass.organon.binderOf
 import io.github.axiom_fn.facepass.organon.load
 import io.github.axiom_fn.facepass.organon.methodsNamed
 import io.github.axiom_fn.facepass.organon.onlyMethod
@@ -42,10 +43,13 @@ object LegacyBridge : Act("legacy bridge", Place.SYSTEM_SERVER) {
     private const val RECEIVER = "android.hardware.fingerprint.IFingerprintServiceReceiver"
     private const val AUTH_SERVICE = "com.android.server.biometrics.AuthService"
 
-    /** The binder is an anonymous class in AOSP; it is looked for among $1 .. $LIMIT as well. */
-    private const val ANONYMOUS_LIMIT = 16
-
-    private class Layout(val operation: Int, val receiver: Int, val options: Int, val packageName: Int, val returnsId: Boolean)
+    private class Layout(
+        val operation: Int,
+        val receiver: Int,
+        val options: Int,
+        val packageName: Int,
+        val returnsId: Boolean,
+    )
 
     @Volatile private var layout: Layout? = null
 
@@ -63,11 +67,12 @@ object LegacyBridge : Act("legacy bridge", Place.SYSTEM_SERVER) {
 
     override fun apply(loader: ClassLoader) {
         val receiver = loader.load(RECEIVER)
-        val binder = binderOf(loader)
+        val binder = loader.binderOf(SERVICE, STUB)
         val authenticate = binder.onlyMethod("authenticate") { receiver in it.parameterTypes }
         val types = authenticate.parameterTypes
         layout = Layout(
-            operation = types.indexOf(Long::class.javaPrimitiveType).also { check(it >= 0) { "no operation id in $authenticate" } },
+            operation = types.indexOf(Long::class.javaPrimitiveType)
+                .also { check(it >= 0) { "no operation id in $authenticate" } },
             receiver = types.indexOf(receiver),
             options = types.indexOfFirst { it.name.endsWith("AuthenticateOptions") },
             packageName = types.indexOf(String::class.java),
@@ -92,14 +97,6 @@ object LegacyBridge : Act("legacy bridge", Place.SYSTEM_SERVER) {
 
     private val internalAllowed = XposedInterface.Hooker { chain ->
         if (bridging.get() == true) null else chain.proceed()
-    }
-
-    private fun binderOf(loader: ClassLoader): Class<*> {
-        val stub = loader.load(STUB)
-        val service = loader.load(SERVICE)
-        val anonymous = (1..ANONYMOUS_LIMIT).mapNotNull { runCatching { loader.load("$SERVICE\$$it") }.getOrNull() }
-        return (service.declaredClasses.asList() + anonymous).firstOrNull { stub.isAssignableFrom(it) }
-            ?: error("no ${stub.simpleName} in $SERVICE")
     }
 
     private fun describe(method: Method) = "${method.name}(${method.parameterTypes.joinToString { it.simpleName }})"
@@ -176,14 +173,21 @@ object LegacyBridge : Act("legacy bridge", Place.SYSTEM_SERVER) {
     ): Long {
         val system = Device.systemContext() ?: error("no system context")
         val app = Context::class.java
-            .getMethod("createPackageContextAsUser", String::class.java, Int::class.javaPrimitiveType, UserHandle::class.java)
+            .getMethod(
+                "createPackageContextAsUser",
+                String::class.java,
+                Int::class.javaPrimitiveType,
+                UserHandle::class.java,
+            )
             .invoke(system, packageName, 0, Device.userHandle(faceUser)) as Context
         val executor = system.mainExecutor
         val id = nextRequestId.incrementAndGet()
         val signal = CancellationSignal()
 
+        val title = systemString("biometric_dialog_default_title")
+            ?: app.applicationInfo.loadLabel(app.packageManager)
         val prompt = BiometricPrompt.Builder(app)
-            .setTitle(systemString("biometric_dialog_default_title") ?: app.applicationInfo.loadLabel(app.packageManager))
+            .setTitle(title)
             .setNegativeButton(app.getString(android.R.string.cancel), executor) { _, _ ->
                 open.remove(id)
                 receiver.error(BiometricPrompt.BIOMETRIC_ERROR_USER_CANCELED)
@@ -213,7 +217,12 @@ object LegacyBridge : Act("legacy bridge", Place.SYSTEM_SERVER) {
     }
 
     /** The result the app hears. Whichever sensor answered, it hears fingerprint; a face miss it never hears. */
-    private fun answer(id: Long, userId: Int, receiver: FingerprintReceiver, subject: String) = object : BiometricPrompt.AuthenticationCallback() {
+    private fun answer(
+        id: Long,
+        userId: Int,
+        receiver: FingerprintReceiver,
+        subject: String,
+    ) = object : BiometricPrompt.AuthenticationCallback() {
         override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
             open.remove(id)
             receiver.succeeded(userId)

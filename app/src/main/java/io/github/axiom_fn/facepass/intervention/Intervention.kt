@@ -5,10 +5,10 @@ import io.github.libxposed.api.XposedInterface
 import io.github.libxposed.api.XposedModule
 import java.lang.reflect.Executable
 
-/** Where an intervention takes place. */
-enum class Place(val process: String) {
-    SYSTEM_SERVER("system_server"),
-    SYSTEM_UI("com.android.systemui"),
+/** Where an intervention takes place: a process, and a class its own loader defines, by which it is known. */
+enum class Place(val process: String, val anchor: String) {
+    SYSTEM_SERVER("system_server", "com.android.server.SystemServer"),
+    SYSTEM_UI("com.android.systemui", "com.android.systemui.application.SystemUIApplication"),
 }
 
 /**
@@ -34,6 +34,12 @@ sealed class Intervention(val name: String, val place: Place) {
     }
 
     protected abstract fun apply(loader: ClassLoader)
+
+    /**
+     * After a hot reload: the class loaders the last instance had hooks in. An intervention that reaches a
+     * loader only as the loader is made, as a plugin's is, takes it up again here; it is not made twice.
+     */
+    open fun resume(loaders: Collection<ClassLoader>) = Unit
 
     protected fun hook(target: Executable, hooker: XposedInterface.Hooker) {
         handles += module.hook(target).setId(name).intercept(hooker)

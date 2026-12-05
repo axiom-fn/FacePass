@@ -10,6 +10,23 @@ private val fieldCache = ConcurrentHashMap<Pair<Class<*>, String>, Field>()
 
 fun ClassLoader.load(name: String): Class<*> = Class.forName(name, false, this)
 
+/** Whether this loader defines [name] itself, rather than handing it to a parent. */
+fun ClassLoader.defines(name: String): Boolean = runCatching { load(name).classLoader === this }.getOrDefault(false)
+
+/** How far the anonymous classes of a service are counted, $1 onwards, in looking for its binder. */
+private const val ANONYMOUS_LIMIT = 16
+
+/**
+ * The binder of a system service: the class within [service] that implements [stub]. AOSP makes it an
+ * anonymous class more often than a nested one; either is found.
+ */
+fun ClassLoader.binderOf(service: String, stub: String): Class<*> {
+    val stubType = load(stub)
+    val anonymous = (1..ANONYMOUS_LIMIT).mapNotNull { runCatching { load("$service\$$it") }.getOrNull() }
+    return (load(service).declaredClasses.asList() + anonymous).firstOrNull { stubType.isAssignableFrom(it) }
+        ?: error("no ${stubType.simpleName} in $service")
+}
+
 fun Class<*>.field(name: String): Field = fieldCache.getOrPut(this to name) {
     var type: Class<*>? = this
     while (type != null) {

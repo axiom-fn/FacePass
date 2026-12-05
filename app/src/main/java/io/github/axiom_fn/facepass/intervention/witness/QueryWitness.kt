@@ -35,7 +35,8 @@ object QueryWitness : Witness("query witness", Place.SYSTEM_SERVER) {
 
     /** A uid seen before system services start has no packages yet, so empty answers are not kept. */
     private fun whitelisted(uid: Int): String? {
-        val packages = packagesByUid[uid] ?: Device.packagesOf(uid).also { if (it.isNotEmpty()) packagesByUid[uid] = it }
+        val packages = packagesByUid[uid]
+            ?: Device.packagesOf(uid).also { if (it.isNotEmpty()) packagesByUid[uid] = it }
         return packages.firstOrNull { it in Whitelist }
     }
 

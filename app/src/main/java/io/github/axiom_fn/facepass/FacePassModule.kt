@@ -1,6 +1,7 @@
 package io.github.axiom_fn.facepass
 
 import android.app.Application
+import android.os.Bundle
 import io.github.axiom_fn.facepass.intervention.Intervention
 import io.github.axiom_fn.facepass.intervention.Place
 import io.github.axiom_fn.facepass.intervention.act.AppAside
@@ -25,11 +26,15 @@ import io.github.axiom_fn.facepass.intervention.witness.OutcomeWitness
 import io.github.axiom_fn.facepass.intervention.witness.PowerKeyWitness
 import io.github.axiom_fn.facepass.intervention.witness.QueryWitness
 import io.github.axiom_fn.facepass.intervention.witness.RequestIntake
+import io.github.axiom_fn.facepass.intervention.witness.UnlockWitness
 import io.github.axiom_fn.facepass.judgment.Assent
 import io.github.axiom_fn.facepass.judgment.FluidSpan
 import io.github.axiom_fn.facepass.judgment.KeyTrial
+import io.github.axiom_fn.facepass.judgment.Standing
+import io.github.axiom_fn.facepass.judgment.Warrant
 import io.github.axiom_fn.facepass.judgment.Whitelist
 import io.github.axiom_fn.facepass.organon.Journal
+import io.github.axiom_fn.facepass.organon.defines
 import io.github.libxposed.api.XposedModule
 import io.github.libxposed.api.XposedModuleInterface
 
@@ -37,7 +42,7 @@ import io.github.libxposed.api.XposedModuleInterface
 class FacePassModule : XposedModule() {
 
     private val interventions: List<Intervention> = listOf(
-        RequestIntake, OutcomeWitness, PowerKeyWitness, QueryWitness,
+        RequestIntake, OutcomeWitness, PowerKeyWitness, QueryWitness, UnlockWitness,
         ForegroundRecognition, FaceGate, CameraTakeover, FaceHint, EarlySuccess, LegacyBridge,
         FingerprintFallback, KeyedFace, BoundFace, ContinueStep,
         PromptPanel, BareIcon, SensorMark, QuietHint, UnlistedHint, StillCloud, AppAside, ClearBackdrop,
@@ -53,17 +58,30 @@ class FacePassModule : XposedModule() {
         }
     }
 
-    override fun onHotReloading(param: XposedModuleInterface.HotReloadingParam) = true
+    /** What this instance knows and the next cannot learn again goes with the reload: the standing. */
+    override fun onHotReloading(param: XposedModuleInterface.HotReloadingParam): Boolean {
+        param.setSavedInstanceState(Standing.save())
+        return true
+    }
 
-    /** All old hooks go, then everything is installed again from this instance. */
+    /**
+     * All old hooks go, then everything is installed again from this instance, in the loader that defines
+     * the process's own classes. The loaders the old hooks lay in are handed on, for what was reached late.
+     */
     override fun onHotReloaded(param: XposedModuleInterface.HotReloadedParam) {
-        val loader = param.oldHookHandles.firstOrNull()?.executable?.declaringClass?.classLoader
-            ?: Thread.currentThread().contextClassLoader
-            ?: return
+        Standing.restore(param.savedInstanceState as? Bundle)
+        val loaders = param.oldHookHandles
+            .mapNotNull { runCatching { it.executable.declaringClass.classLoader }.getOrNull() }
+            .distinct()
         param.oldHookHandles.forEach { runCatching { it.unhook() } }
         val inSystemUi = Application.getProcessName() == Place.SYSTEM_UI.process
         val place = if (inSystemUi) Place.SYSTEM_UI else Place.SYSTEM_SERVER
+        val loader = loaders.firstOrNull { it.defines(place.anchor) }
+            ?: loaders.firstOrNull()
+            ?: Thread.currentThread().contextClassLoader
+            ?: return
         install(place, loader)
+        interventions.filter { it.place == place }.forEach { it.resume(loaders) }
     }
 
     private fun install(place: Place, loader: ClassLoader) {
@@ -72,6 +90,7 @@ class FacePassModule : XposedModule() {
         Assent.bind(this)
         FluidSpan.bind(this)
         KeyTrial.bind(this)
+        Warrant.bind(this)
         interventions.filter { it.place == place }.forEach { it.install(this, loader) }
     }
 }
