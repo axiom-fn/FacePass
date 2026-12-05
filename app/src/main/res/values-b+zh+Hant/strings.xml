@@ -1,5 +1,5 @@
 <resources>
-    <string name="xposed_description">讓 ColorOS 人臉可用於白名單內應用的 BiometricPrompt。</string>
+    <string name="xposed_description">讓 ColorOS 17 上的 App 在僅支援指紋辨識的場景下也能使用人臉辨識，並提供 2D 人臉安全防護。</string>
     <string name="state_on">已啟用</string>
     <string name="state_on_detail">%1$d 個應用可使用人臉</string>
     <string name="state_off">未啟用</string>

@@ -1,6 +1,6 @@
 <resources>
     <string name="app_name">FacePass</string>
-    <string name="xposed_description">让 ColorOS 人脸可用于白名单内应用的 BiometricPrompt。</string>
+    <string name="xposed_description">让 ColorOS 17 上的 App 在仅支持指纹识别的场景下也能使用人脸识别，并提供 2D 人脸安全防护。</string>
     <string name="state_on">已启用</string>
     <string name="state_on_detail">%1$d 个应用可使用人脸</string>
     <string name="state_off">未启用</string>

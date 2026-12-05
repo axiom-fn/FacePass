@@ -1,5 +1,5 @@
 <resources>
-    <string name="xposed_description">Lets ColorOS face unlock serve BiometricPrompt in chosen apps.</string>
+    <string name="xposed_description">Lets apps on ColorOS 17 use face recognition where only fingerprint is supported, with added protection for 2D face unlock.</string>
     <string name="state_on">Active</string>
     <string name="state_on_detail">%1$d apps can use face</string>
     <string name="state_off">Inactive</string>
