@@ -160,7 +160,7 @@ class SettingsActivity : ComponentActivity() {
         val connected = prefs != null
         val all = apps
         val chosen = remember(all, selected) { all.orEmpty().filter { it.packageName in selected } }
-        val others = remember(all, query, showSystem, selected) { others(all.orEmpty(), query.trim(), showSystem) }
+        val found = remember(all, query, showSystem, selected) { found(all.orEmpty(), query.trim(), showSystem) }
 
         Scaffold(
             topBar = {
@@ -263,16 +263,17 @@ class SettingsActivity : ComponentActivity() {
                 item(key = "others-title") { SmallTitle(text = stringResource(R.string.section_apps)) }
                 when {
                     all == null -> item(key = "loading") { Line(stringResource(R.string.loading)) }
-                    others.isEmpty() -> item(key = "none") { Line(stringResource(R.string.no_match)) }
-                    else -> group(others, prefix = "other") { app ->
+                    found.isEmpty() -> item(key = "none") { Line(stringResource(R.string.no_match)) }
+                    else -> group(found, prefix = "found") { app ->
+                        val isChosen = app.packageName in selected
                         BasicComponent(
                             title = app.label,
-                            summary = app.packageName,
+                            summary = if (isChosen) summaryOf(app) else app.packageName,
                             startAction = { AppIcon(app) },
                             endActions = {
-                                Checkbox(checked = false, onCheckedChange = { toggle(app) }, enabled = connected)
+                                Checkbox(checked = isChosen, onCheckedChange = { toggle(app) }, enabled = connected)
                             },
-                            onClick = { toggle(app) },
+                            onClick = { if (isChosen) opened = app else toggle(app) },
                             enabled = connected,
                         )
                     }
@@ -543,12 +544,18 @@ class SettingsActivity : ComponentActivity() {
     private fun bitmap(icon: Drawable, px: Int): ImageBitmap? =
         runCatching { icon.toBitmap(px, px).asImageBitmap() }.getOrNull()
 
-    private fun others(all: List<AppEntry>, query: String, showSystem: Boolean): List<AppEntry> = all
-        .filter { it.packageName !in selected && (showSystem || !it.isSystem) }
-        .filter {
-            query.isEmpty() ||
-                it.label.contains(query, ignoreCase = true) ||
-                it.packageName.contains(query, ignoreCase = true)
+    /**
+     * The apps listed below the search: without a query, those not chosen; with one, every app it matches,
+     * the chosen among them, so that a chosen app is found where it is looked for.
+     */
+    private fun found(all: List<AppEntry>, query: String, showSystem: Boolean): List<AppEntry> =
+        if (query.isEmpty()) {
+            all.filter { it.packageName !in selected && (showSystem || !it.isSystem) }
+        } else {
+            all.filter {
+                (it.packageName in selected || showSystem || !it.isSystem) &&
+                    (it.label.contains(query, ignoreCase = true) || it.packageName.contains(query, ignoreCase = true))
+            }
         }
 
     /** Each step is kept at once and shown at once, as a scan shows it, until the drag rests. */

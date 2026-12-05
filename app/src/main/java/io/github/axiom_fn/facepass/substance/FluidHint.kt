@@ -78,11 +78,11 @@ object FluidHint {
         return JSONObject().put("capsuleData", layout)
     }
 
+    /** The card: a title only, which the plugin requires; should it ever show, no padlock shows on it. */
     private fun card(context: Context, state: State): JSONObject = JSONObject().put(
         "primaryData",
         JSONObject()
             .put("type", "t_standard")
-            .put("icon", picture(context, state.padlock, null))
             .put("title", JSONObject().put("text", context.getString(state.title))),
     )
 
