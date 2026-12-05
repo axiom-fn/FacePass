@@ -17,7 +17,7 @@
 
 FacePass is an LSPosed module that lets ColorOS face unlock be used for authentication in apps.
 
-By default, ColorOS uses face only to unlock the screen, and apps can ask for fingerprint only. With FacePass, the apps you choose can use face as well.
+By default, ColorOS uses face only to unlock the screen, and apps can ask for fingerprint only. With FacePass, the apps you choose can use face as well, and you can limit when face is used by how the screen was unlocked, as protection for 2D face unlock.
 
 <!-- Screenshots: Fluid Cloud lock GIF, the prompt, the settings page, side by side -->
 
@@ -33,25 +33,34 @@ When an app shows the system authentication prompt, face and fingerprint are bot
 - Works with apps that use the legacy fingerprint API, and with cloned apps.
 - Also works for apps opened from the lock screen.
 
+### Unlock requirement
+
+ColorOS face unlock is 2D and less secure than fingerprint. With this on, apps can use face only after the screen was unlocked in a way you trust; otherwise they use fingerprint only.
+
+- Off: apps can use face at any time.
+- Loose: apps can use face after the screen is unlocked with a password or fingerprint.
+- Strict: apps can use face after the screen is unlocked with a password.
+
+It goes by how the screen was last unlocked, until it locks again. If the screen was unlocked with face or Smart Lock, apps use fingerprint only. Individual apps can be set as "Exempt from unlock requirement".
+
 ### Key-protected apps
 
 Some apps protect sign-in data with a key that accepts only fingerprint by default. With the experimental "Keystore keys" option on, these apps can use face too. See [setup below](#key-protected-apps-1).
 
 ### Fluid Cloud
 
-While face recognition runs, Fluid Cloud shows a lock that reflects the current state:
+While face recognition runs, Fluid Cloud shows a lock and a face. The lock reflects the current state:
 
 - Scanning: the lock is closed.
 - Not recognized: the lock shakes.
 - Recognized: the lock opens.
 
-Its length can be adjusted in FacePass, with a live preview while dragging. It does not expand into a large card, and tapping it does nothing.
+Its length can be adjusted in FacePass, with a live preview while dragging.
 
 ### Authentication prompt
 
 - Per app: continue as soon as face passes, or wait for a tap on "Continue".
-- The background dims only slightly, and the status bar stays transparent.
-- The fingerprint icon turns red only on errors and does not overlap the under-display fingerprint mark.
+- The background dims only slightly.
 
 ### Settings
 
@@ -85,6 +94,7 @@ This feature is experimental and changes how the system treats this kind of auth
 
 - FacePass runs only in System Framework and System UI. It does not inject into any app.
 - On ColorOS, face is not assigned any Android biometric security class, so the system does not offer it to apps. FacePass allows it only for the apps you choose, and only when face suits that authentication. Authentication tied to a key goes to fingerprint by default.
+- With the unlock requirement on, FacePass records whether the screen was unlocked with a password, a fingerprint or another way. It records only the way, never the password or any biometric data.
 - Requests from apps using the legacy fingerprint API are routed into the system authentication prompt, so the apps themselves need no changes.
 - With "Keystore keys" on, new keys created by an app also cover face. After face passes, the result is still checked by the system Keystore and the secure hardware under their own rules; FacePass takes no part in that check. Existing keys are not affected, which is why fingerprint login has to be turned on again in the app.
 - Face images and matching are handled by the system and hardware. FacePass does not handle face data and only learns whether an authentication passed.
@@ -102,6 +112,10 @@ Some apps ask for the password once after biometrics are turned on again. Face w
 ### The app says biometrics have changed
 
 Some apps show this after Keystore keys is turned on or off, or after face is enrolled again. Turn fingerprint login on again in the app.
+
+### An app is chosen, but only fingerprint appears this time
+
+The unlock requirement may be on, and the screen was unlocked with face or Smart Lock. Unlock once more with your password or fingerprint, or set the app as "Exempt from unlock requirement".
 
 ### An app is chosen, but face does not appear
 
