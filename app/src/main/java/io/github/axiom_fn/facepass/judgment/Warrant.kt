@@ -8,7 +8,9 @@ import io.github.libxposed.api.XposedModule
  * The warrant: the unlock the user requires of the present unlocked span before an app may use face, judged
  * by WarrantRule. LOOSE takes the lock screen credential or a fingerprint, STRICT the credential alone; OFF
  * requires nothing, as FacePass had it before. A chosen app may be waived, and keeps face however the screen
- * was unlocked. Kept beside the whitelist, in the same remote preferences; unreadable means off.
+ * was unlocked. While one is required, face on the keyguard waits for the bouncer (DeferredFace), so the
+ * lock screen is left to fingerprint; under STRICT, a swipe down opens the bouncer for the credential alone
+ * (DownSwipe). Kept beside the whitelist, in the same remote preferences; unreadable means off.
  */
 object Warrant {
 

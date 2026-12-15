@@ -55,3 +55,6 @@ fun Class<*>.onlyMethod(name: String, predicate: (Method) -> Boolean = { true })
 fun Any.read(name: String): Any? = javaClass.field(name).get(this)
 
 fun Any.readInt(name: String): Int = javaClass.field(name).getInt(this)
+
+/** A public method taking nothing, called by name; its class may be hidden, as a lambda's or a Lazy's is. */
+fun Any.call(name: String): Any? = javaClass.getMethod(name).apply { isAccessible = true }.invoke(this)

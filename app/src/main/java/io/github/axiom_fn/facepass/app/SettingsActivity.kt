@@ -9,6 +9,7 @@ import android.graphics.drawable.Drawable
 import android.net.Uri
 import android.os.Bundle
 import android.util.LruCache
+import android.view.HapticFeedbackConstants
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -73,6 +74,7 @@ import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.PopupPositionProvider
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.Slider
+import top.yukonga.miuix.kmp.basic.SliderDefaults
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
@@ -119,12 +121,19 @@ class SettingsActivity : ComponentActivity() {
 
     /** Chosen apps that keep the Continue step (Assent); every other chosen app continues by itself. */
     private var awaiting by mutableStateOf<Set<String>>(emptySet())
-    private var span by mutableIntStateOf(0)
+    private var span by mutableIntStateOf(FluidSpan.MIN)
     private var keyTrial by mutableStateOf(false)
     private var warrant by mutableStateOf(Warrant.Level.OFF)
 
     /** Chosen apps that keep face however the screen was unlocked. */
     private var waived by mutableStateOf<Set<String>>(emptySet())
+
+    /**
+     * Whether the choice of apps is kept from change, so that a list scrolled by does not take a stray touch
+     * for one. Only which apps are chosen is kept; an app's own options are not. The activity's own preference,
+     * not the module's.
+     */
+    private var locked by mutableStateOf(false)
 
     /** A word in place of the state's detail, until the whitelist next changes. */
     private var notice by mutableStateOf<String?>(null)
@@ -138,6 +147,7 @@ class SettingsActivity : ComponentActivity() {
             val controller = remember { ThemeController(ColorSchemeMode.System) }
             MiuixTheme(controller = controller) { Screen() }
         }
+        locked = getPreferences(MODE_PRIVATE).getBoolean(KEY_LOCKED, false)
         FacePassApp.addServiceListener(serviceListener)
         onServiceChanged(FacePassApp.service)
         loadApps()
@@ -168,6 +178,15 @@ class SettingsActivity : ComponentActivity() {
                     title = stringResource(R.string.app_name),
                     scrollBehavior = scroll,
                     actions = {
+                        IconButton(onClick = ::toggleLock) {
+                            Icon(
+                                imageVector = if (locked) Marks.Locked else Marks.Unlocked,
+                                contentDescription = stringResource(
+                                    if (locked) R.string.apps_unlock else R.string.apps_lock,
+                                ),
+                                tint = MiuixTheme.colorScheme.onSurface,
+                            )
+                        }
                         LanguageChoice()
                         IconButton(onClick = { about = true }, modifier = Modifier.padding(end = 12.dp)) {
                             Icon(
@@ -199,7 +218,11 @@ class SettingsActivity : ComponentActivity() {
                         BasicComponent(
                             title = stringResource(R.string.fluid_span),
                             endActions = {
-                                Text(text = "$span", color = MiuixTheme.colorScheme.onSurfaceVariantActions)
+                                // Read from the shortest, as 0, whatever step it is kept as.
+                                Text(
+                                    text = "${span - FluidSpan.MIN}",
+                                    color = MiuixTheme.colorScheme.onSurfaceVariantActions,
+                                )
                             },
                             insideMargin = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 8.dp),
                         )
@@ -207,9 +230,10 @@ class SettingsActivity : ComponentActivity() {
                             value = span.toFloat(),
                             onValueChange = ::onSpanDragged,
                             onValueChangeFinished = preview::rested,
-                            valueRange = 0f..FluidSpan.MAX.toFloat(),
-                            steps = FluidSpan.MAX - 1,
+                            valueRange = FluidSpan.MIN.toFloat()..FluidSpan.MAX.toFloat(),
+                            steps = FluidSpan.MAX - FluidSpan.MIN - 1,
                             enabled = connected,
+                            hapticEffect = SliderDefaults.SliderHapticEffect.None,
                             modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 12.dp),
                         )
                         WarrantChoice(connected)
@@ -238,7 +262,11 @@ class SettingsActivity : ComponentActivity() {
                             summary = summaryOf(app),
                             startAction = { AppIcon(app) },
                             endActions = {
-                                Checkbox(checked = true, onCheckedChange = { toggle(app) }, enabled = connected)
+                                Checkbox(
+                                    checked = true,
+                                    onCheckedChange = { toggle(app) },
+                                    enabled = connected && !locked,
+                                )
                             },
                             onClick = { opened = app },
                             enabled = connected,
@@ -271,10 +299,14 @@ class SettingsActivity : ComponentActivity() {
                             summary = if (isChosen) summaryOf(app) else app.packageName,
                             startAction = { AppIcon(app) },
                             endActions = {
-                                Checkbox(checked = isChosen, onCheckedChange = { toggle(app) }, enabled = connected)
+                                Checkbox(
+                                    checked = isChosen,
+                                    onCheckedChange = { toggle(app) },
+                                    enabled = connected && !locked,
+                                )
                             },
                             onClick = { if (isChosen) opened = app else toggle(app) },
-                            enabled = connected,
+                            enabled = connected && (isChosen || !locked),
                         )
                     }
                 }
@@ -353,6 +385,7 @@ class SettingsActivity : ComponentActivity() {
             valueRange = 0f..levels.last().step.toFloat(),
             steps = levels.size - 2,
             enabled = connected,
+            hapticEffect = SliderDefaults.SliderHapticEffect.None,
             showKeyPoints = true,
             modifier = Modifier.padding(horizontal = 16.dp),
         )
@@ -428,6 +461,7 @@ class SettingsActivity : ComponentActivity() {
                         toggle(app)
                         show = false
                     },
+                    enabled = !locked,
                     modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp),
                 )
             }
@@ -560,7 +594,8 @@ class SettingsActivity : ComponentActivity() {
 
     /** Each step is kept at once and shown at once, as a scan shows it, until the drag rests. */
     private fun onSpanDragged(value: Float) {
-        val step = Math.round(value).coerceIn(0, FluidSpan.MAX)
+        val step = Math.round(value).coerceIn(FluidSpan.MIN, FluidSpan.MAX)
+        if (step != span) tick()
         span = step
         prefs?.edit()?.putInt(FluidSpan.KEY, step)?.apply()
         preview.dragged(step)
@@ -571,7 +606,7 @@ class SettingsActivity : ComponentActivity() {
         prefs = connected
         selected = connected?.getStringSet(Whitelist.KEY_PACKAGES, null)?.toSet().orEmpty()
         awaiting = connected?.getStringSet(Assent.KEY_PACKAGES, null)?.toSet().orEmpty()
-        span = (connected?.getInt(FluidSpan.KEY, 0) ?: 0).coerceIn(0, FluidSpan.MAX)
+        span = (connected?.getInt(FluidSpan.KEY, FluidSpan.MIN) ?: FluidSpan.MIN).coerceIn(FluidSpan.MIN, FluidSpan.MAX)
         keyTrial = connected?.getBoolean(KeyTrial.KEY, false) == true
         val off = Warrant.Level.OFF.step
         warrant = Warrant.Level.of(connected?.getInt(Warrant.KEY_LEVEL, off) ?: off)
@@ -602,10 +637,16 @@ class SettingsActivity : ComponentActivity() {
     }
 
     private fun toggle(app: AppEntry) {
+        if (locked) return
         val editablePrefs = prefs ?: return
         selected = if (app.packageName in selected) selected - app.packageName else selected + app.packageName
         editablePrefs.edit().putStringSet(Whitelist.KEY_PACKAGES, HashSet(selected)).apply()
         notice = null
+    }
+
+    private fun toggleLock() {
+        locked = !locked
+        getPreferences(MODE_PRIVATE).edit().putBoolean(KEY_LOCKED, locked).apply()
     }
 
     private fun setAutoContinue(app: AppEntry, on: Boolean) {
@@ -620,12 +661,21 @@ class SettingsActivity : ComponentActivity() {
         editablePrefs.edit().putBoolean(KeyTrial.KEY, on).apply()
     }
 
-    /** Kept only when the step changes, not at every move of the drag. */
+    /**
+     * Kept only when the step changes, not at every move of the drag. Each change is felt, firmly and at every
+     * step; Miuix's own is felt at the two ends alone.
+     */
     private fun chooseWarrant(level: Warrant.Level) {
         val editablePrefs = prefs ?: return
         if (level == warrant) return
+        window.decorView.performHapticFeedback(HapticFeedbackConstants.GESTURE_THRESHOLD_ACTIVATE)
         warrant = level
         editablePrefs.edit().putInt(Warrant.KEY_LEVEL, level.step).apply()
+    }
+
+    /** The length's step passed: the tick Android gives a segmented slider, as the device's motor plays it. */
+    private fun tick() {
+        window.decorView.performHapticFeedback(HapticFeedbackConstants.SEGMENT_TICK)
     }
 
     private fun setWaived(app: AppEntry, on: Boolean) {
@@ -652,5 +702,8 @@ class SettingsActivity : ComponentActivity() {
         const val AUTHOR = "axiom-fn"
         const val REPOSITORY = "https://github.com/axiom-fn/FacePass"
         const val ICON_CACHE = 200
+
+        /** Whether the choice of apps is locked, in the activity's own preferences. */
+        const val KEY_LOCKED = "apps_locked"
     }
 }

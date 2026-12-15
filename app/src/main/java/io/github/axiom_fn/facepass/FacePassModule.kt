@@ -10,6 +10,8 @@ import io.github.axiom_fn.facepass.intervention.act.BoundFace
 import io.github.axiom_fn.facepass.intervention.act.CameraTakeover
 import io.github.axiom_fn.facepass.intervention.act.ClearBackdrop
 import io.github.axiom_fn.facepass.intervention.act.ContinueStep
+import io.github.axiom_fn.facepass.intervention.act.DeferredFace
+import io.github.axiom_fn.facepass.intervention.act.DownSwipe
 import io.github.axiom_fn.facepass.intervention.act.EarlySuccess
 import io.github.axiom_fn.facepass.intervention.act.FaceGate
 import io.github.axiom_fn.facepass.intervention.act.FaceHint
@@ -46,6 +48,7 @@ class FacePassModule : XposedModule() {
         ForegroundRecognition, FaceGate, CameraTakeover, FaceHint, EarlySuccess, LegacyBridge,
         FingerprintFallback, KeyedFace, BoundFace, ContinueStep,
         PromptPanel, BareIcon, SensorMark, QuietHint, UnlistedHint, StillCloud, AppAside, ClearBackdrop,
+        DeferredFace, DownSwipe,
     )
 
     override fun onSystemServerStarting(param: XposedModuleInterface.SystemServerStartingParam) {
