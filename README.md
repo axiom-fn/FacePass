@@ -43,6 +43,11 @@ ColorOS face unlock is 2D and less secure than fingerprint. With this on, apps c
 
 It goes by how the screen was last unlocked, until it locks again. If the screen was unlocked with face or Smart Lock, apps use fingerprint only. Individual apps can be set as "Exempt from unlock requirement".
 
+With this on, the lock screen changes as well:
+
+- On the lock screen, only fingerprint works. Swipe up, and face unlock starts once the password screen is fully shown.
+- Strict: swiping down on the lock screen opens the password screen directly, and only the password is accepted. Swiping down from the status bar, notifications or the fingerprint area works as before.
+
 ### Key-protected apps
 
 Some apps protect sign-in data with a key that accepts only fingerprint by default. With the experimental "Keystore keys" option on, these apps can use face too. See [setup below](#key-protected-apps-1).
