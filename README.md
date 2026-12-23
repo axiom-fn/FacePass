@@ -25,28 +25,11 @@ By default, ColorOS uses face only to unlock the screen, and apps can ask for fi
 
 ### Face authentication
 
-When an app shows the system authentication prompt, face and fingerprint are both active, and whichever passes first completes it.
-
-- Applies only to the apps you choose. Other apps are unchanged.
-- If face fails, you can switch to fingerprint right away.
-- Authentication that face cannot complete is handed to fingerprint.
-- Works with apps that use the legacy fingerprint API, and with cloned apps.
-- Also works for apps opened from the lock screen.
+The apps you choose can use face. Face and fingerprint run together, and whichever passes first completes it. Works with the legacy fingerprint API, cloned apps and the lock screen.
 
 ### Unlock requirement
 
-ColorOS face unlock is 2D and less secure than fingerprint. With this on, apps can use face only after the screen was unlocked in a way you trust; otherwise they use fingerprint only.
-
-- Off: apps can use face at any time.
-- Loose: apps can use face after the screen is unlocked with a password or fingerprint.
-- Strict: apps can use face after the screen is unlocked with a password.
-
-It goes by how the screen was last unlocked, until it locks again. If the screen was unlocked with face or Smart Lock, apps use fingerprint only. Individual apps can be set as "Exempt from unlock requirement".
-
-With this on, the lock screen changes as well:
-
-- On the lock screen, only fingerprint works. Swipe up, and face unlock starts once the password screen is fully shown.
-- Strict: swiping down on the lock screen opens the password screen directly, and only the password is accepted. Swiping down from the status bar, notifications or the fingerprint area works as before.
+Protection for 2D face: apps can use face only after the screen was unlocked with a password or fingerprint. Loose or strict, with per-app exemptions.
 
 ### Key-protected apps
 
@@ -54,22 +37,19 @@ Some apps protect sign-in data with a key that accepts only fingerprint by defau
 
 ### Fluid Cloud
 
-While face recognition runs, Fluid Cloud shows a lock and a face. The lock reflects the current state:
+A lock and a face in Fluid Cloud while face recognition runs; the lock opens when it passes. Adjustable length.
 
-- Scanning: the lock is closed.
-- Not recognized: the lock shakes.
-- Recognized: the lock opens.
+### Island
 
-Its length can be adjusted in FacePass, with a live preview while dragging.
+An unfolding animation for face recognition, with NFC payment support.
+
+### Success sounds
+
+Sounds for successful authentication and NFC payments, customizable.
 
 ### Authentication prompt
 
-- Per app: continue as soon as face passes, or wait for a tap on "Continue".
-- The background dims only slightly.
-
-### Settings
-
-Built with Miuix. Available in Simplified Chinese, Traditional Chinese and English, or follows the system language. Apps can be searched, and system apps can be shown.
+Continue as soon as face passes, set per app.
 
 ## Requirements
 
@@ -80,7 +60,7 @@ ColorOS 16 and earlier are not supported.
 
 ## Installation
 
-1. Install FacePass, enable it in LSPosed, and select "System Framework" and "System UI".
+1. Install FacePass, enable it in LSPosed, and select "System Framework" and "System UI". For tap-to-pay, also select "NFC Service".
 2. Reboot.
 3. Open FacePass and choose the apps that should use face.
 
@@ -97,12 +77,13 @@ This feature is experimental and changes how the system treats this kind of auth
 
 ## How it works
 
-- FacePass runs only in System Framework and System UI. It does not inject into any app.
+- FacePass runs only in System Framework, System UI and NFC Service. It does not inject into any app.
 - On ColorOS, face is not assigned any Android biometric security class, so the system does not offer it to apps. FacePass allows it only for the apps you choose, and only when face suits that authentication. Authentication tied to a key goes to fingerprint by default.
 - With the unlock requirement on, FacePass records whether the screen was unlocked with a password, a fingerprint or another way. It records only the way, never the password or any biometric data.
 - Requests from apps using the legacy fingerprint API are routed into the system authentication prompt, so the apps themselves need no changes.
 - With "Keystore keys" on, new keys created by an app also cover face. After face passes, the result is still checked by the system Keystore and the secure hardware under their own rules; FacePass takes no part in that check. Existing keys are not affected, which is why fingerprint login has to be turned on again in the app.
 - Face images and matching are handled by the system and hardware. FacePass does not handle face data and only learns whether an authentication passed.
+- For tap-to-pay, FacePass only tells whether a payment succeeded. It records no card number or amount, and does not change the payment.
 
 ## FAQ
 
@@ -142,6 +123,11 @@ Search [Issues](https://github.com/axiom-fn/FacePass/issues) first to see whethe
 - [LSPosed](https://github.com/LSPosed/LSPosed)
 - [libxposed](https://github.com/libxposed/api)
 - [Miuix](https://github.com/compose-miuix-ui/miuix)
+- [AndroidLiquidGlass](https://github.com/Kyant0/AndroidLiquidGlass)
+- [Haze](https://github.com/chrisbanes/haze)
+- [Lottie](https://github.com/airbnb/lottie-android)
+
+Third-party components and licenses: see [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
 
 ## Copyright
 
