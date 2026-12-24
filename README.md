@@ -19,7 +19,7 @@ FacePass is an LSPosed module that lets ColorOS face unlock be used for authenti
 
 By default, ColorOS uses face only to unlock the screen, and apps can ask for fingerprint only. With FacePass, the apps you choose can use face as well, and you can limit when face is used by how the screen was unlocked, as protection for 2D face unlock.
 
-<!-- Screenshots: Fluid Cloud lock GIF, the prompt, the settings page, side by side -->
+<p align="center"><img src="docs/screenshots.png" width="560" alt="FacePass"></p>
 
 ## Features
 
@@ -27,9 +27,9 @@ By default, ColorOS uses face only to unlock the screen, and apps can ask for fi
 
 The apps you choose can use face. Face and fingerprint run together, and whichever passes first completes it. Works with the legacy fingerprint API, cloned apps and the lock screen.
 
-### Unlock requirement
+### 2D face protection
 
-Protection for 2D face: apps can use face only after the screen was unlocked with a password or fingerprint. Loose or strict, with per-app exemptions.
+Apps can use face only after the screen was unlocked with a password or fingerprint. Loose accepts either; Strict accepts only the password. Apps can be exempted one by one.
 
 ### Key-protected apps
 
@@ -37,19 +37,19 @@ Some apps protect sign-in data with a key that accepts only fingerprint by defau
 
 ### Fluid Cloud
 
-A lock and a face in Fluid Cloud while face recognition runs; the lock opens when it passes. Adjustable length.
+A lock and a face in Fluid Cloud while face recognition runs; the lock opens when it passes. Adjustable length. Also shown on the lock screen, which can be turned off.
 
 ### Island
 
-An unfolding animation for face recognition, with NFC payment support.
+An unfolding animation for face recognition, also when paying by NFC.
 
 ### Success sounds
 
-Sounds for successful authentication and NFC payments, customizable.
+A face success sound and an NFC success sound, customizable, and set per app if you like.
 
 ### Authentication prompt
 
-Continue as soon as face passes, set per app.
+Auto-continue as soon as face passes, set per app.
 
 ## Requirements
 
@@ -60,7 +60,7 @@ ColorOS 16 and earlier are not supported.
 
 ## Installation
 
-1. Install FacePass, enable it in LSPosed, and select "System Framework" and "System UI". For tap-to-pay, also select "NFC Service".
+1. Install FacePass, enable it in LSPosed, and select all scopes: "System Framework", "System UI" and "NFC Service". With any of them missing, FacePass shows "Inactive".
 2. Reboot.
 3. Open FacePass and choose the apps that should use face.
 
@@ -79,7 +79,7 @@ This feature is experimental and changes how the system treats this kind of auth
 
 - FacePass runs only in System Framework, System UI and NFC Service. It does not inject into any app.
 - On ColorOS, face is not assigned any Android biometric security class, so the system does not offer it to apps. FacePass allows it only for the apps you choose, and only when face suits that authentication. Authentication tied to a key goes to fingerprint by default.
-- With the unlock requirement on, FacePass records whether the screen was unlocked with a password, a fingerprint or another way. It records only the way, never the password or any biometric data.
+- With 2D face protection on, FacePass records whether the screen was unlocked with a password, a fingerprint or another way. It records only the way, never the password or any biometric data.
 - Requests from apps using the legacy fingerprint API are routed into the system authentication prompt, so the apps themselves need no changes.
 - With "Keystore keys" on, new keys created by an app also cover face. After face passes, the result is still checked by the system Keystore and the secure hardware under their own rules; FacePass takes no part in that check. Existing keys are not affected, which is why fingerprint login has to be turned on again in the app.
 - Face images and matching are handled by the system and hardware. FacePass does not handle face data and only learns whether an authentication passed.
@@ -101,11 +101,11 @@ Some apps show this after Keystore keys is turned on or off, or after face is en
 
 ### An app is chosen, but only fingerprint appears this time
 
-The unlock requirement may be on, and the screen was unlocked with face or Smart Lock. Unlock once more with your password or fingerprint, or set the app as "Exempt from unlock requirement".
+2D face protection may be on, and the screen was unlocked with face or Smart Lock. Unlock once more with your password or fingerprint, or set the app as "Exempt from 2D face protection".
 
 ### An app is chosen, but face does not appear
 
-Check that "System Framework" and "System UI" are selected in LSPosed and that the device has been rebooted. If it still does not work, open an issue.
+Check that "System Framework", "System UI" and "NFC Service" are all selected in LSPosed and that the device has been rebooted. If it still does not work, open an issue.
 
 ## Reporting issues
 
