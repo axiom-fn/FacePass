@@ -9,7 +9,8 @@
 [English](README.md) | **简体中文** | [繁體中文](README.zh-Hant.md)
 
 [![Release](https://img.shields.io/github/v/release/axiom-fn/FacePass?label=Release)](https://github.com/axiom-fn/FacePass/releases/latest)
-[![Downloads](https://img.shields.io/github/downloads/axiom-fn/FacePass/total?label=Downloads)](https://github.com/axiom-fn/FacePass/releases)
+[![GitHub downloads](https://img.shields.io/github/downloads/axiom-fn/FacePass/total?label=GitHub%20downloads)](https://github.com/axiom-fn/FacePass/releases)
+[![LSPosed downloads](https://img.shields.io/github/downloads/Xposed-Modules-Repo/io.github.axiom_fn.facepass/total?label=LSPosed%20downloads)](https://modules.lsposed.org/module/io.github.axiom_fn.facepass)
 ![ColorOS](https://img.shields.io/badge/ColorOS-17-1f6feb)
 ![LSPosed](https://img.shields.io/badge/LSPosed-API%20102-8957e5)
 
